@@ -40,8 +40,8 @@ Windows may warn the first time you open it because it is not signed:
 About 20 seconds after it starts, and every few hours, the app looks for a
 new version. When there is one, an **Update to vX.Y.Z** button appears at the
 top. It downloads the update, checks its signature and size, and runs the new
-version's self-test; then **Restart to update** closes the app, swaps the exe
-and opens the new version. If anything goes wrong the old version stays, and
+version's self-test; then **Restart to update** closes the app, checks the
+file once more, swaps the exe and opens the new version. If anything goes wrong the old version stays, and
 the activity log says why. Updates never touch your `data` folder. The button
 waits while the bot is running: stop it first.
 

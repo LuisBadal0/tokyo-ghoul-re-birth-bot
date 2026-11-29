@@ -3,9 +3,12 @@ Offline: a throwaway key signs test manifests; nothing is downloaded."""
 import hashlib
 import io
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
@@ -115,6 +118,42 @@ class SwapTests(unittest.TestCase):
             self.assertFalse(updater.previous(exe).exists())
             self.assertFalse((folder / "result.json").exists())
             self.assertIsNone(updater.finish(exe, __version__, folder))
+
+    def run_helper(self, folder, served, signed):
+        """Run the real helper on dummy files; the 'app' has already exited."""
+        exe = folder / "TokyoGhoulBot.exe"
+        exe.write_bytes(b"old version")
+        updater.staged(exe).write_bytes(served)
+        gone = subprocess.Popen([sys.executable, "-c", "pass"])  # stands in for the closed app
+        gone.wait()
+        helper = updater.launch_helper(exe, "9.9.9", hashlib.sha256(signed).hexdigest(), folder=folder,
+                                       pid=gone.pid, parent=0, extra={"UPDATE_LAUNCH": "0", "UPDATE_TRIES": "1"})
+        helper.wait(60)
+        return exe, json.loads((folder / "result.json").read_text())
+
+    @unittest.skipUnless(sys.platform == "win32", "the helper is a Windows batch file")
+    def test_helper_swaps_in_the_checked_exe(self):
+        with tempfile.TemporaryDirectory() as folder:
+            exe, result = self.run_helper(Path(folder), b"new version", b"new version")
+            self.assertEqual(result, {"ok": True, "version": "9.9.9"})
+            self.assertEqual(exe.read_bytes(), b"new version")
+
+    @unittest.skipUnless(sys.platform == "win32", "the helper is a Windows batch file")
+    def test_helper_refuses_an_exe_changed_after_the_check(self):
+        with tempfile.TemporaryDirectory() as folder:
+            exe, result = self.run_helper(Path(folder), b"swapped by malware", b"new version")
+            self.assertEqual(result["reason"], "changed")
+            self.assertEqual(exe.read_bytes(), b"old version")
+            self.assertFalse(updater.staged(exe).exists())
+            self.assertIn("changed after it was checked", updater.finish(exe, __version__, Path(folder)))
+
+    def test_failed_helper_start_keeps_the_app_usable(self):
+        u = updater.Updater(exe=Path("TokyoGhoulBot.exe"))
+        u.state, u.release = "ready", {"version": "9.9.9", "sha256": "0" * 64}
+        with mock.patch.object(updater, "launch_helper", side_effect=OSError("disk full")):
+            self.assertFalse(u.apply())
+        self.assertEqual(u.state, "failed")
+        self.assertFalse(u.applied)
 
     def test_not_offered_when_run_from_source(self):
         self.assertIsNone(updater.exe_location(frozen=False))

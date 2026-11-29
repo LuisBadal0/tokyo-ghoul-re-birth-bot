@@ -233,7 +233,10 @@ def writable(folder):
 
 # Static ASCII; paths only reach it through environment variables, so spaces
 # and accents in folder names are safe. It waits for both processes of the
-# one-file exe (its small launcher and the app) to exit before moving files.
+# one-file exe (its small launcher and the app) to exit, then checks the new
+# exe's SHA-256 once more against the signed value (Windows' certutil) right
+# before moving anything, so a file changed after the app checked it is never
+# put in place.
 HELPER = r"""@echo off
 setlocal DisableDelayedExpansion
 if not defined UPDATE_TRIES set UPDATE_TRIES=15
@@ -248,6 +251,9 @@ if "%BUSY%"=="1" (
     ping -n 2 127.0.0.1 >nul
     goto wait
 )
+if not defined UPDATE_SHA256 goto changed
+certutil -hashfile "%UPDATE_STAGED%" SHA256 2>nul | findstr /i /x "%UPDATE_SHA256%" >nul
+if errorlevel 1 goto changed
 if exist "%UPDATE_OLD%" del /f /q "%UPDATE_OLD%" >nul 2>&1
 set /a TRIES=0
 :swap
@@ -261,7 +267,16 @@ goto swap
 move /y "%UPDATE_STAGED%" "%UPDATE_CURRENT%" >nul 2>&1
 if not errorlevel 1 goto done
 move /y "%UPDATE_OLD%" "%UPDATE_CURRENT%" >nul 2>&1
-goto failed
+if not errorlevel 1 goto failed
+rem Neither exe is in place: the app cannot start to say so, so leave a note.
+> "%UPDATE_RESULT%" echo {"ok": false, "version": "%UPDATE_VERSION%", "reason": "missing"}
+> "%UPDATE_NOTE%" echo The update could not be finished. Rename TokyoGhoulBot.exe.old back to TokyoGhoulBot.exe to get the bot back, then try the update again.
+exit /b 1
+:changed
+del /f /q "%UPDATE_STAGED%" >nul 2>&1
+> "%UPDATE_RESULT%" echo {"ok": false, "version": "%UPDATE_VERSION%", "reason": "changed"}
+if not "%UPDATE_LAUNCH%"=="0" start "" "%UPDATE_CURRENT%"
+exit /b 1
 :done
 > "%UPDATE_RESULT%" echo {"ok": true, "version": "%UPDATE_VERSION%"}
 if not "%UPDATE_LAUNCH%"=="0" start "" "%UPDATE_CURRENT%"
@@ -276,8 +291,14 @@ exit /b 1
 """
 
 
-def launch_helper(exe, version, folder=None, pid=None, parent=None, popen=subprocess.Popen, extra=None):
-    """Start the swap helper; it acts once this app has exited.
+def note_path(exe):
+    """Written next to the exe only if an update left no exe in place."""
+    return exe.with_name("UPDATE FAILED - read me.txt")
+
+
+def launch_helper(exe, version, sha256, folder=None, pid=None, parent=None, popen=subprocess.Popen, extra=None):
+    """Start the swap helper; it acts once this app has exited, and only if the
+    staged exe still has the signed `sha256`.
     `extra` adds environment settings for tests (UPDATE_LAUNCH=0, UPDATE_TRIES)."""
     folder = folder or updates_folder()
     folder.mkdir(parents=True, exist_ok=True)
@@ -293,7 +314,9 @@ def launch_helper(exe, version, folder=None, pid=None, parent=None, popen=subpro
         "UPDATE_STAGED": str(staged(exe)),
         "UPDATE_OLD": str(previous(exe)),
         "UPDATE_RESULT": str(folder / "result.json"),
+        "UPDATE_NOTE": str(note_path(exe)),
         "UPDATE_VERSION": version,
+        "UPDATE_SHA256": sha256,
         **({"UPDATE_PARENT": str(parent)} if parent else {}),
         **(extra or {}),
     }
@@ -316,13 +339,16 @@ def finish(exe, current, folder=None):
         elif outcome.get("reason") == "busy":
             message = ("The update could not be installed because the exe was in use. Close every "
                        "Tokyo Ghoul bot window and try again.")
+        elif outcome.get("reason") == "changed":
+            message = ("The downloaded update changed after it was checked, so it was not installed. "
+                       f"The bot is still on version {current}; try the update again.")
         else:
             message = f"The update could not be installed. The bot is still on version {current}."
     except (OSError, ValueError, AttributeError):
         pass
     result.unlink(missing_ok=True)
     if exe is not None:
-        for leftover in (previous(exe), staged(exe)):
+        for leftover in (previous(exe), staged(exe), note_path(exe)):
             try:
                 leftover.unlink(missing_ok=True)
             except OSError:
@@ -408,7 +434,13 @@ class Updater:
         """Hand over to the helper; the caller closes the app straight after."""
         if self.state != "ready" or self.applied or self.release is None:
             return False
-        launch_helper(self.exe, self.release["version"])
+        try:
+            launch_helper(self.exe, self.release["version"], self.release["sha256"])
+        except OSError:
+            # The app keeps running on the current version; the button offers a retry.
+            self.state = "failed"
+            self.error = "The update could not be started on this computer. Nothing was changed."
+            return False
         self.applied = True
         return True
 

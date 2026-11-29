@@ -1181,6 +1181,8 @@ class App(tk.Tk):
                 self.save_names()
                 self._store()
                 self.destroy()  # the helper swaps the exe once the app has closed
+            else:
+                self._show_update()  # says it failed, and offers a retry
             return
         if u.state == "failed" and not u.release:
             u.check()
