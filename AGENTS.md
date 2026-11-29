@@ -17,8 +17,13 @@ releases). This file adds what is specific to this project.
   packed inside it. Check a build with
   `TokyoGhoulBot.exe --self-test report.json` (exit code 0 and `"ok": true`).
 - CI (`.github/workflows/build.yml`) runs the tests, builds and self-tests the
-  exe on every pull request, and on `main` publishes a release when the
-  version has none yet.
+  exe on every pull request. On `main`, the `decide` job checks whether the
+  version has a release yet; if not, the `release` job waits for the owner to
+  approve it (GitHub environment `release`), then signs and publishes.
+- `main` is protected: changes go through a pull request whose `build` check
+  passes (admins included); no force-push or deletion. Actions must be pinned
+  to a full commit SHA, releases are immutable once published, and Dependabot
+  security updates are on.
 
 ## Versions and releases
 
@@ -31,8 +36,12 @@ releases). This file adds what is specific to this project.
   manifest verifies against the public key built into it.
 - The signing key's public half is `packaging/update-signing-key.pub` and the
   same text is `PUBLIC_KEY` in `tgbot/updater.py` (a test checks they match).
-  The private half is only the `UPDATE_SIGNING_KEY` secret in the GitHub
-  repository; never commit it. Without it, CI refuses to publish.
+  The private half is the `UPDATE_SIGNING_KEY` secret of the `release`
+  environment (not a repository secret), so only an approved release run from
+  `main` can read it; never commit it. Without it, CI refuses to publish.
+- The updater checks the downloaded exe's signed SHA-256 when downloading, and
+  its swap helper checks it again with `certutil` right before replacing the
+  exe; keep both checks when changing either.
 
 ## Rules for this project
 
