@@ -10,6 +10,15 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Changed
+
+- The ward list is grouped by colour (red, yellow, green, blue, purple, with
+  Kagune before Quinque), then Common Front, Growth and Gold, instead of by
+  ward number, so wards that drop the same colour sit together. Renaming a
+  ward does not move it.
+
+## [1.1.0] - 2026-11-29
+
 ### Added
 
 - A **Check for updates** button at the top: look for a new version any
@@ -19,10 +28,6 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ### Changed
 
-- The ward list is grouped by colour (red, yellow, green, blue, purple, with
-  Kagune before Quinque), then Common Front, Growth and Gold, instead of by
-  ward number, so wards that drop the same colour sit together. Renaming a
-  ward does not move it.
 - Updates are checked once more right before they replace the exe: if the
   downloaded file changed after it was checked, the update is not installed
   and the bot stays on its current version.
