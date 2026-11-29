@@ -10,6 +10,13 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Added
+
+- A **Check for updates** button at the top: look for a new version any
+  time, instead of waiting for the automatic check. It shows **Up to date** or
+  why it could not check, and turns into **Update to vX.Y.Z** when there is
+  one.
+
 ### Changed
 
 - Updates are checked once more right before they replace the exe: if the

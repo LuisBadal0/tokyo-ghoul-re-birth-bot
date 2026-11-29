@@ -236,9 +236,10 @@ class App(tk.Tk):
             side="left", padx=(8, 0), pady=(6, 0))
         self.pill = ui.StatusCard(top)
         self.pill.pack(side="right")
-        # Shown only when there is something to do with an update.
+        # Always there: checks for a new version on demand, then offers the update.
         self.update_btn = ui.Button(top, "", self._update_clicked, kind="ghost", size=10, padx=16, pady=8)
-        self._update_shown = False
+        self.update_btn.pack(side="right", padx=(0, 12))
+        self._manual_check = False  # the last check was a click: say how it went
 
         bar = tk.Frame(self, bg=ui.BG)
         bar.pack(fill="x", padx=24, pady=(10, 6))
@@ -1129,6 +1130,7 @@ class App(tk.Tk):
         message = updater.finish(self.updater.exe, __version__)
         if message:
             self._write(message + "\n")
+        self._show_update()
         if self.updater.supported:
             self.after(updater.FIRST_CHECK_MS, self._check_updates)
             self.after(250, self._poll_updates)
@@ -1148,31 +1150,38 @@ class App(tk.Tk):
         u = self.updater
         version = u.release["version"] if u.release else ""
         text, enabled, colour = {
+            "idle": ("⟳  CHECK FOR UPDATES", True, ui.TEXT),
+            "checking": ("CHECKING…", False, ui.TEXT),
+            "current": ("✓  UP TO DATE", True, ui.TEXT),
             "available": (f"↑  UPDATE TO v{version}", True, ui.GREEN),
             "downloading": (f"DOWNLOADING  {int(u.progress * 100)}%", False, ui.TEXT),
             "verifying": ("CHECKING UPDATE…", False, ui.TEXT),
             "ready": ("↻  RESTART TO UPDATE", True, ui.GREEN),
             "failed": ("UPDATE FAILED · RETRY", True, ui.ACCENT),
-        }.get(u.state, (None, False, ui.TEXT))
+        }[u.state]
+        if self._manual_check and u.state == "current":
+            self._manual_check = False
+            self._write(f"You have the latest version (v{__version__}).\n")
         if u.state in ("available", "failed", "ready") and getattr(self, "_update_said", None) != (u.state, version):
             self._update_said = (u.state, version)
             self._write({"available": f"Version {version} is available: click Update to install it.\n",
                          "ready": f"Version {version} is ready: click Restart to update.\n",
                          "failed": f"Update: {u.error}\n"}[u.state])
-        if text is None:
-            if self._update_shown:
-                self.update_btn.pack_forget()
-                self._update_shown = False
-            return
         self.update_btn.configure(text=text)
         self.update_btn.fg = colour
         self.update_btn.set_enabled(enabled)
-        if not self._update_shown:
-            self.update_btn.pack(side="right", padx=(0, 12))
-            self._update_shown = True
 
     def _update_clicked(self):
         u = self.updater
+        if not u.supported:
+            self._write("Updates are installed by the released TokyoGhoulBot.exe; this copy runs from "
+                        f"the source. New versions: {updater.RELEASES_PAGE}\n")
+            return
+        if u.state in ("idle", "current") or (u.state == "failed" and not u.release):
+            self._manual_check = True
+            u.check()  # not quiet: a failure is shown
+            self._show_update()
+            return
         if u.state == "ready":
             if self.running:
                 messagebox.showinfo(TITLE, "Stop the bot first: the update restarts the app.")
@@ -1184,10 +1193,7 @@ class App(tk.Tk):
             else:
                 self._show_update()  # says it failed, and offers a retry
             return
-        if u.state == "failed" and not u.release:
-            u.check()
-        else:
-            u.install()
+        u.install()
         self._show_update()
 
     def _close(self):
