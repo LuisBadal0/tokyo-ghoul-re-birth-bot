@@ -1,0 +1,6 @@
+# Files that hold the project version, one per line. CI fails if they disagree.
+# Supported: VERSION, *.json ("version"), *.toml (version = "..."), *.py (__version__ = "..."),
+#            *version_info.txt (PyInstaller's ProductVersion).
+# tests/test_version.py also checks the numeric filevers/prodvers in version_info.txt.
+tgbot/__init__.py
+packaging/version_info.txt

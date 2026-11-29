@@ -221,7 +221,8 @@ data/                 packed into the exe
   icon.ico              window and exe icon
 packaging/            exe version info, update signing public key
 tests/                offline tests
-tools/                release_notes.py (CI)
+.github/              CI workflow, version and release-notes scripts, templates
+.claude/              agent settings, hooks and the verify skill
 ```
 
 Next to the exe, the app makes `data/` for your files (`app_settings.json`,

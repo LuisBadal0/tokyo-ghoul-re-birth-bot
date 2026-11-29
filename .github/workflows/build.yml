@@ -15,11 +15,33 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  version:
+    # The version files agree, and CHANGELOG.md has dated notes for this version.
+    # "version" and "build" are required checks on main.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Version files agree
+        id: read
+        run: |
+          version=$(bash .github/scripts/version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Changelog has this version's notes
+        env:
+          VERSION: ${{ steps.read.outputs.version }}
+        run: |
+          bash .github/scripts/test-release-notes.sh
+          bash .github/scripts/release-notes.sh "$VERSION" > /dev/null
+
   build:
+    needs: version
     runs-on: windows-latest
     timeout-minutes: 30
-    outputs:
-      version: ${{ steps.package.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -40,10 +62,10 @@ jobs:
           Get-Content "$env:RUNNER_TEMP\self-test.json"
           if ($p.ExitCode -ne 0) { exit 1 }
       - name: Package
-        id: package
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
-          $version = python -c "import tgbot; print(tgbot.__version__)"
-          "version=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+          $version = $env:VERSION
           New-Item -ItemType Directory -Force releases | Out-Null
           $name = "TokyoGhoulBot-$version-Windows-x64.exe"
           Copy-Item TokyoGhoulBot.exe "releases\$name"
@@ -51,7 +73,10 @@ jobs:
           "$hash  $name" | Out-File -Encoding ascii releases\SHA256SUMS.txt
       - name: Release notes
         # CHANGELOG.md's section for this version; fails if it is missing or empty.
-        run: python tools/release_notes.py --output releases/RELEASE_NOTES.md
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: bash .github/scripts/release-notes.sh "$VERSION" > releases/RELEASE_NOTES.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: TokyoGhoulBot-Windows-x64
@@ -65,7 +90,7 @@ jobs:
     # Whether this push to main carries a version that has no release yet.
     # A separate job, so only an actual release waits for approval.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -77,7 +102,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Unexpected version '$VERSION'." >&2
@@ -97,7 +122,7 @@ jobs:
     # Signs and publishes. The signing key is a secret of the "release"
     # environment, which only runs from main after the owner approves the run.
     if: needs.decide.outputs.publish == 'true'
-    needs: [build, decide]
+    needs: [version, build, decide]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release

@@ -1,0 +1,75 @@
+---
+name: verify
+description: Run this project and check a change the way a user would, then report the evidence. Use before saying a change is done, before committing, and when asked to verify, test or try a change.
+---
+
+# Verify a change
+
+Passing unit tests is not enough. Run the real thing, use the changed feature
+as a user would, and report what you saw.
+
+## 1. Fast checks
+
+```powershell
+python -m unittest discover -s tests -t . -v
+bash .github/scripts/version.sh
+```
+
+Run them first; fix failures before going further. They are offline: no
+BlueStacks, game or update server.
+
+## 2. Start the project
+
+- The window: `python app.py`. It opens "Tokyo Ghoul bot" (960x1000) and is
+  ready when the header shows "Ready · ...". It needs no BlueStacks to open;
+  without BlueStacks, Start stops with "Could not start: is BlueStacks open?".
+- Do not let a check tap the real game. Drive the window without pressing
+  Start, or simulate a run the way the existing checks do: feed the app fake
+  bot log lines through `App._track`, or start a stand-in bot process
+  (`python -c "print('...')"`) by replacing `App._command`.
+- Never let a check write over the person's own files: patch `paths.PROGRESS`
+  to a scratch file and stub `App._store` / `App.save_names` when a check
+  presses Start or closes the window.
+- The exe: `build.bat`, then `TokyoGhoulBot.exe --self-test report.json`
+  (exit 0, `"ok": true`). To check it works on its own, copy only the exe to an
+  empty folder and run the self-test there.
+
+## 3. Use the change
+
+Main flows, as "do this → expect that":
+
+- Queue wards (click cards) → the Queue panel lists them in order with runs and
+  difficulty; the header says "Ready · N wards queued · M quests".
+- All runs / All difficulty → every card changes; the panel refreshes once.
+- Fake a run (`Ward #N ...: starting run k/r`, `... runs done`, `Next: Ward #N`)
+  → panel highlights the current ward with runs left; the header shows
+  "Running · Playing Ward #N ..."; `data/progress.json` (the patched copy) has
+  the counts.
+- Stop, then Start with the same queue → asks to continue; Yes gives the bot
+  only the remaining runs.
+- Pause / Resume (fake "Paused." / "Resumed." lines) → button, status card and
+  panel follow.
+- A stand-in bot that exits without "Stopped (...)" after "Running. F8" → crash
+  path: notify and, with the shutdown option, shutdown first (stub
+  `shutdown_pc`, `notify_stop`; never shut the PC down for real).
+- Updater changes → `tests/test_updater.py`, plus the helper on dummy files
+  with `UPDATE_LAUNCH=0`; never download or install a real update in a check.
+- Window changes → screenshot the window (Pillow `ImageGrab`) at 960x1000 and
+  at the minimum 900x760, and look at it.
+
+Exercise the flows the change touches, plus one neighbouring flow it could
+break.
+
+## 4. Report
+
+- What you ran and what each step showed (output, screenshots, logs with
+  personal data removed; game screenshots can show a player name).
+- What you could not verify, and why (for example: a real run in the game).
+- Put the same summary in the PR's **Checks** section.
+
+## Rules
+
+- Never skip a failing or flaky test, add sleeps, or retry until it passes.
+  Find the cause; if you cannot, say so and leave the test failing.
+- Do not change tests, CI or `REVIEW.md` to make a change pass.
+- After three failed rounds of fixing, stop and ask the owner.
