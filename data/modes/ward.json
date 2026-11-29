@@ -1,0 +1,17 @@
+{
+  "description": "Territory wards. With --wards it plays a queue (e.g. 14:30 2:50) and moves between wards through Territory > Incident; without it, it repeats the ward whose screen is open. From another tab it taps Territory first.",
+  "rules": [
+    { "name": "ward_start", "template": "ward_difficulty",
+      "requires": ["ward_confirm"],
+      "action": "ward_screen", "tap_at": [540, 1607],
+      "cooldown": 4, "starts_stage": true },
+
+    { "name": "incident_list", "template": "incident_title",
+      "action": "open_ward", "cooldown": 5 },
+
+    { "name": "territory_map", "template": "territory_incident_btn",
+      "tap_at": [450, 1640], "cooldown": 5 },
+
+    { "name": "go_to_territory", "template": "nav_territory", "threshold": 0.75, "cooldown": 5 }
+  ]
+}

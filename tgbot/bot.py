@@ -1,0 +1,364 @@
+"""Auto player for Tokyo Ghoul: re Birth on BlueStacks.
+
+Every loop it takes a screenshot, walks the rules (data/rules.json, then
+data/modes/<mode>.json) from top to bottom, and acts on the first one whose
+template is on screen. Rules whose template image is missing are skipped.
+
+    python bot.py                                     story: the book and difficulty that are open
+    python bot.py --book re --story-difficulty hard   story: Tokyo Ghoul:re on Hard
+    python bot.py --wards 14:30 2:50:B                ward 14 x30 on A, then ward 2 x50 on B
+    python bot.py --mode ward                         repeat the open Territory ward on A
+    python bot.py --runs 30 --shutdown                stop after 30 quests, then turn the PC off
+    python bot.py --test                              show what it sees once, without tapping
+
+Hotkeys while it runs:  F8 pause / resume,  F10 quit  (Ctrl+C also quits).
+If BlueStacks' ADB setting is off, the bot clicks with the mouse and waits
+whenever you are using the PC. Screens it does not recognise for a while are
+saved to unknown/ so new buttons can be added with  python -m tgbot.capture.
+"""
+import argparse
+import json
+import os
+import random
+import sys
+import threading
+import time
+import traceback
+
+import cv2
+
+from . import paths
+from .common import Finished, log, shutdown_pc
+from .device import Device
+from .notify import notify_stop
+from .story import BOOKS, Story
+from .vision import check, load_templates
+from .wards import DIFFICULTY_X, Wards
+
+state = {"paused": False, "quit": False}
+
+
+def modes():
+    return sorted(f[:-5] for f in os.listdir(paths.MODES) if f.endswith(".json"))
+
+
+def set_paused(paused):
+    """Pause or resume. The app follows these exact messages."""
+    if state["paused"] != paused:
+        state["paused"] = paused
+        print("Paused. Press F8 or Resume to carry on." if paused else "Resumed.", flush=True)
+
+
+def setup_hotkeys():
+    try:
+        import keyboard
+    except ImportError:
+        print("(install the 'keyboard' package for F8/F10 hotkeys)")
+        return
+
+    keyboard.add_hotkey("f8", lambda: set_paused(not state["paused"]))
+    keyboard.add_hotkey("f10", lambda: state.update(quit=True))
+
+
+def listen_for_commands():
+    """With --control: the app sends "pause" / "resume" lines on stdin."""
+    def read():
+        for line in sys.stdin:
+            cmd = line.strip().lower()
+            if cmd in ("pause", "resume"):
+                set_paused(cmd == "pause")
+            elif cmd == "toggle":
+                set_paused(not state["paused"])
+
+    if sys.stdin is not None:
+        threading.Thread(target=read, daemon=True).start()
+
+
+def load_rules(rules_path, mode):
+    """Shared rules, then the mode's own from data/modes/<mode>.json."""
+    with open(rules_path, encoding="utf-8") as f:
+        cfg = json.load(f)
+    with open(os.path.join(paths.MODES, mode + ".json"), encoding="utf-8") as f:
+        cfg["rules"] = cfg["rules"] + json.load(f)["rules"]
+    return cfg
+
+
+def save_unknown(screen):
+    os.makedirs(paths.UNKNOWN, exist_ok=True)
+    path = os.path.join(paths.UNKNOWN, time.strftime("%Y%m%d-%H%M%S") + ".png")
+    cv2.imwrite(path, screen)
+    return path
+
+
+def match_rule(screen, rules, templates, default_thr, last_fired):
+    """First rule that applies: (rule, name, (score, x, y)), "cooldown" if a
+    rule that fired recently is still on screen, or None."""
+    for rule in rules:
+        name = rule.get("name", rule["template"])
+        if rule["template"] not in templates:
+            continue
+        if time.time() - last_fired.get(name, 0) < rule.get("cooldown", 1.5):
+            # Recently acted on this; still a known screen, so not stuck.
+            if check(screen, templates, rule, default_thr):
+                return "cooldown"
+            continue
+        hit = check(screen, templates, rule, default_thr)
+        if not hit:
+            continue
+        if any(check(screen, templates, u, default_thr) for u in rule.get("unless", [])):
+            continue
+        if any(not check(screen, templates, r, default_thr) for r in rule.get("requires", [])):
+            continue
+        return rule, name, hit
+    return None
+
+
+def run(args):
+    cfg = load_rules(args.rules, args.mode)
+    templates = load_templates()
+    rules = cfg["rules"]
+    default_thr = cfg.get("threshold", 0.85)
+
+    missing = sorted({r["template"] for r in rules if r["template"] not in templates})
+    if missing:
+        print(f"Templates not captured yet (rules skipped): {', '.join(missing)}")
+
+    dev = Device(args.device, force_mouse=args.mouse)
+    story = Story(templates, default_thr, args.book, args.story_difficulty)
+    wards = Wards(templates, args.wards, args.difficulty)
+    if not args.test:
+        setup_hotkeys()
+        if args.control:
+            listen_for_commands()
+        if dev.adb_input:
+            print("Taps go through ADB: your mouse stays free.")
+        else:
+            print("ADB taps are blocked, so the bot clicks with the mouse and waits while you use the PC.\n"
+                  "Turn on BlueStacks Settings > Advanced > Android Debug Bridge to keep the mouse free.")
+        if args.shutdown:
+            print("The PC will shut down when the bot stops by itself or because of an error "
+                  "(not when you press F10).")
+        print("Running. F8 = pause/resume, F10 or Ctrl+C = quit.", flush=True)
+        if args.mode == "story":
+            story.announce()
+        else:
+            wards.announce()
+
+    counts = {}
+    state["started"] = True  # set-up went fine: errors from here on are mid-run
+    try:
+        return _loop(args, cfg, dev, rules, templates, story, wards, counts)
+    finally:
+        if not args.test:
+            print("Actions:", counts, flush=True)
+
+
+def _loop(args, cfg, dev, rules, templates, story, wards, counts):
+    default_thr = cfg.get("threshold", 0.85)
+    stuck_after = cfg.get("unknown_after_seconds", 45)
+    give_up_after = cfg.get("give_up_after_minutes", 10) * 60
+    last_fired = {}
+    last_known = time.time()
+    cleared = 0
+    quest_running = False  # set by "begin_battle", so each quest is counted once
+    unknown_since = None  # when the current run of unknown screens began
+    shot_errors = 0
+    # The same button tapped over and over means its tap does not move the
+    # game on (e.g. a results screen that needs a tap somewhere else). Such a
+    # screen still counts as known, so the unknown-screen limit never fires.
+    max_repeats = cfg.get("max_repeats", 25)
+    repeat_name, repeats = None, 0
+
+    while not state["quit"]:
+        if state["paused"]:
+            time.sleep(0.3)
+            # Time spent paused does not count towards giving up.
+            last_known, unknown_since = time.time(), None
+            continue
+
+        try:
+            screen = dev.screenshot()
+            shot_errors = 0
+        except Exception as e:
+            shot_errors += 1
+            log(f"Screenshot failed ({e}), try {shot_errors}/10")
+            if shot_errors >= 10:
+                log("The emulator stopped answering. Stopping.")
+                return "error"
+            time.sleep(5)
+            continue
+
+        matched = match_rule(screen, rules, templates, default_thr, last_fired)
+
+        if args.test:
+            for rule in rules:
+                hit = check(screen, templates, rule, default_thr) if rule["template"] in templates else None
+                if hit:
+                    print(f"  sees {rule.get('name', rule['template']):<22} score={hit[0]:.2f} at ({hit[1]},{hit[2]})")
+            if matched and matched != "cooldown":
+                print(f"Would act on: {matched[1]}")
+                action = matched[0].get("action")
+                if action in ("open_book", "next_episode"):
+                    print("  " + story.describe(screen, matched[0]))
+                elif action in ("ward_screen", "open_ward"):
+                    print("  " + wards.describe(screen, action))
+            return "test"
+
+        if matched == "cooldown":
+            unknown_since = None
+            last_known = time.time()
+        elif matched:
+            unknown_since = None
+            rule, name, (score, x, y) = matched
+            label = name
+            last_known = time.time()
+            if rule.get("starts_stage") and args.runs and cleared >= args.runs:
+                log(f"Cleared {cleared} quest(s), reached --runs {args.runs}.")
+                return "runs"
+            if rule.get("stop"):
+                log(f"{name}: {rule.get('message', 'stop rule hit')}")
+                save_unknown(screen)
+                return "stop_rule"
+
+            # Actions decide where to tap themselves; each returns how to
+            # change the rule: {"tap_at", "tap", "label", "name"}.
+            actions = {
+                "open_book": lambda: story.open_book(rule),
+                "next_episode": lambda: story.next_episode(screen),
+                "ward_screen": lambda: wards.ward_screen(screen, cleared),
+                "open_ward": lambda: wards.open_ward(dev, cleared),
+            }
+            action = rule.get("action")
+            if action in actions:
+                try:
+                    change = actions[action]()
+                except Finished as done:
+                    return done.reason
+                label = change.get("label", label)
+                name = change.get("name", name)
+                rule = dict(rule, **{k: v for k, v in change.items() if k in ("tap_at", "tap")})
+
+            if rule.get("tap", True):
+                repeats = repeats + 1 if name == repeat_name else 1
+                repeat_name = name
+                if repeats > max_repeats:
+                    log(f"Tapped {label} {max_repeats} times in a row and the screen did not change. Stopping.")
+                    save_unknown(screen)
+                    return "stuck"
+                if "tap_at" in rule:
+                    x, y = rule["tap_at"]
+                jitter = rule.get("jitter", 6)
+                dev.tap(x + random.randint(-jitter, jitter), y + random.randint(-jitter, jitter))
+                log(f"{label} (score {score:.2f})")
+            else:
+                repeat_name, repeats = None, 0  # e.g. in battle: the game moved on
+            story.rule_fired(name)
+            last_fired[name] = time.time()
+            counts[name] = counts.get(name, 0) + 1
+            if rule.get("starts_quest"):
+                quest_running = True
+            if rule.get("counts_as_clear") and quest_running:
+                quest_running = False
+                cleared += 1
+                log(f"Quests cleared this session: {cleared}")
+                (story if args.mode == "story" else wards).cleared(cleared, args.runs)
+        elif time.time() - last_known > stuck_after:
+            unknown_since = unknown_since or last_known
+            if time.time() - unknown_since > give_up_after:
+                log(f"Stuck on unknown screens for {give_up_after // 60} minutes. Stopping.")
+                save_unknown(screen)
+                return "stuck"
+            path = save_unknown(screen)
+            log(f"Unknown screen for {stuck_after}s, saved {os.path.relpath(path, paths.ROOT)}")
+            idle = cfg.get("idle_tap")
+            if idle:
+                dev.tap(*idle)
+                log(f"idle tap at {tuple(idle)}")
+            last_known = time.time()
+
+        time.sleep(cfg.get("interval", 1.0) + random.uniform(0, 0.3))
+
+    return "quit"
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="bot.py", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--mode", default="story", choices=modes(),
+                   help="what to play: story (default) or ward")
+    p.add_argument("--wards", nargs="+", metavar="WARD:RUNS[:DIFF]",
+                   help="ward queue, e.g. --wards 14:30 2:50:B  (ward 14 thirty times, then ward 2 "
+                        "fifty times on B); implies --mode ward")
+    p.add_argument("--book", choices=list(BOOKS),
+                   help="story book: tg (Tokyo Ghoul), root-a (Tokyo Ghoul √A) or re (Tokyo Ghoul:re); "
+                        "default: the one that is open")
+    p.add_argument("--story-difficulty", choices=["normal", "hard", "hell"],
+                   help="story difficulty; default: the one that is selected")
+    p.add_argument("--difficulty", default="A", choices=sorted(DIFFICULTY_X),
+                   help="ward difficulty when --wards does not give one (default A)")
+    p.add_argument("--runs", type=int, default=0, help="stop after this many cleared quests (0 = no limit)")
+    p.add_argument("--shutdown", action="store_true",
+                   help="shut the PC down when the bot stops by itself (runs reached, story caught up, "
+                        "stuck, emulator gone, or an error); not when you quit with F10 / Ctrl+C")
+    p.add_argument("--shutdown-delay", type=int, default=60,
+                   help="seconds before the shutdown, to give you time to cancel (default 60)")
+    p.add_argument("--control", action="store_true",
+                   help="read pause / resume commands from stdin (used by the app)")
+    p.add_argument("--no-notify", action="store_true",
+                   help="no Windows notification when the bot stops by itself or because of an error")
+    p.add_argument("--test", action="store_true", help="only report what it sees, do not click")
+    p.add_argument("--mouse", action="store_true", help="always click with the mouse, even if ADB taps work")
+    p.add_argument("--device", default="127.0.0.1:5555", help="BlueStacks adb address")
+    p.add_argument("--rules", default=paths.RULES, help="shared rules file")
+    try:
+        args = p.parse_args(argv)
+    except SystemExit as e:
+        if e.code:  # bad arguments: tell the app why, so it does not count it as a crash
+            print("Stopped (setup_error).", flush=True)
+        raise
+    if args.wards:
+        args.mode = "ward"
+    # Book names such as "Tokyo Ghoul √A" do not fit the old Windows code page;
+    # write UTF-8 (the console shows it fine, and the app reads UTF-8).
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+    detail = ""
+    state["started"] = False
+    try:
+        reason = run(args)
+    except KeyboardInterrupt:
+        reason = "quit"
+    except SystemExit as e:  # a problem found by the bot, e.g. adb cannot reach BlueStacks
+        if e.code in (None, 0):
+            print("Stopped (quit).", flush=True)
+            raise
+        detail = str(e.code)
+        log(f"Error: {detail}")
+        reason = "crash"
+    except Exception as e:  # any other error: still notify, and shut down if asked
+        traceback.print_exc(file=sys.stdout)
+        detail = f"{type(e).__name__}: {e}"
+        log(f"Error: {detail}")
+        reason = "crash"
+    if reason == "crash" and not state.get("started"):
+        # It never got going (BlueStacks not open, bad settings, ...): you
+        # are at the PC having just pressed Start, so notify but do not shut down.
+        reason = "setup_error"
+    print(f"Stopped ({reason}).", flush=True)
+    if reason in ("quit", "test"):
+        return
+    # Start the shutdown first: it returns at once, while the notification can
+    # take a few seconds, and the shutdown must not depend on it.
+    shutting = args.shutdown and reason != "setup_error" and shutdown_pc(args.shutdown_delay)
+    if not args.no_notify:
+        notify_stop(reason, detail, args.shutdown_delay if shutting else None)
+    if reason in ("crash", "setup_error"):
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

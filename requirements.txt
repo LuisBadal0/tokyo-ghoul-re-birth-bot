@@ -1,0 +1,10 @@
+# Pins; requirements.lock adds every dependency with hashes:
+#   pip install --require-hashes -r requirements.lock
+opencv-python==5.0.0.93
+numpy==2.4.6
+pywin32==312
+keyboard==0.13.5
+# Checks the signature of in-app updates
+cryptography==49.0.0
+# Only for build.bat (making TokyoGhoulBot.exe)
+pyinstaller==6.22.3

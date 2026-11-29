@@ -1,0 +1,44 @@
+"""Where the bot's files live.
+
+The released TokyoGhoulBot.exe carries everything it reads (rules, button
+images, ward pictures) inside itself, so the exe works on its own and an
+update brings new rules and images with it. What you change is kept in a
+data/ folder next to the exe (created when needed), which updates never touch:
+the app's last choices, the saved ward-queue progress and renamed wards.
+
+Run from source, both are the project's data/ folder.
+"""
+import os
+import sys
+
+FROZEN = getattr(sys, "frozen", False)
+if FROZEN:
+    ROOT = os.path.dirname(os.path.abspath(sys.executable))   # next to the exe
+    BUNDLE = getattr(sys, "_MEIPASS", ROOT)                    # inside the exe
+else:
+    ROOT = BUNDLE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Read-only: shipped with the app.
+DATA = os.path.join(BUNDLE, "data")
+RULES = os.path.join(DATA, "rules.json")          # screens every mode shares
+MODES = os.path.join(DATA, "modes")               # one <mode>.json per --mode
+TEMPLATES = os.path.join(DATA, "templates")       # button images, in subfolders
+ICON = os.path.join(DATA, "icon.ico")             # window and exe icon
+
+WARDS = os.path.join(DATA, "wards")
+WARD_INFO = os.path.join(WARDS, "wards.json")     # ward names and rewards shipped with the app
+WARD_LABELS = os.path.join(WARDS, "labels")       # "#NN" in the Incident list
+WARD_HEADERS = os.path.join(WARDS, "headers")     # "Ward #NN" on a ward's screen
+WARD_BANNERS = os.path.join(WARDS, "banners")     # banner pictures for the app
+
+# Yours: next to the exe, kept across updates.
+USER_DATA = os.path.join(ROOT, "data")
+SETTINGS = os.path.join(USER_DATA, "app_settings.json")    # the app's last choices
+PROGRESS = os.path.join(USER_DATA, "progress.json")        # runs done in the ward queue, to continue
+USER_WARD_INFO = os.path.join(USER_DATA, "wards", "wards.json")  # wards you renamed
+UNKNOWN = os.path.join(ROOT, "unknown")           # screens the bot did not know
+
+
+def ensure_folder(path):
+    """Create the folder a file of yours goes in (an exe on its own has none yet)."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)

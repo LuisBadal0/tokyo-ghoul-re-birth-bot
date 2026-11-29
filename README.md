@@ -1,2 +1,235 @@
-# tokyo-ghoul-re-birth-bot
-Auto-plays Tokyo Ghoul: re Birth (story and Territory wards) in BlueStacks, with signed in-app updates.
+# Tokyo Ghoul: re Birth bot
+
+Plays Tokyo Ghoul: re Birth in BlueStacks for you:
+
+- **Story**: in the book you choose (Tokyo Ghoul, Tokyo Ghoul √A or Tokyo
+  Ghoul:re) on Normal, Hard or Hell, plays the first stage that is not cleared,
+  presses **Begin Battle**, lets the battle auto-play, taps through the
+  results and pop-ups, skips story scenes, and moves on to the next episode
+  and chapter.
+- **Territory wards**: plays a list of wards, e.g. ward #14 thirty times,
+  then ward #2 fifty times, choosing the difficulty for each and moving
+  between wards through **Territory → Incident**.
+
+It reads the screen with image matching and taps through ADB, so your mouse
+stays free.
+
+## Requirements
+
+- Windows, BlueStacks 5 with the game open (portrait, 1080x1920).
+- BlueStacks **Settings → Advanced → Android Debug Bridge (ADB)** turned on.
+  The bot uses the `HD-Adb.exe` that comes with BlueStacks. (With it off, the
+  bot clicks with the real mouse instead, and waits while you use the PC.)
+- To run from source or rebuild the exe: Python 3 and
+  `pip install -r requirements.txt`.
+
+## Download
+
+Get **`TokyoGhoulBot-<version>-Windows-x64.exe`** from the
+[latest release](https://github.com/LuisBadal0/tokyo-ghoul-re-birth-bot/releases/latest),
+rename it to `TokyoGhoulBot.exe` if you like, and put it in a folder of its
+own (for example `Documents\Tokyo Ghoul bot`). It works on its own: the rules
+and button images are inside it. The app keeps your settings, saved progress
+and ward names in a `data` folder it makes next to the exe.
+
+Windows may warn the first time you open it because it is not signed:
+**More info → Run anyway**.
+
+### Updates
+
+About 20 seconds after it starts, and every few hours, the app looks for a
+new version. When there is one, an **Update to vX.Y.Z** button appears at the
+top. It downloads the update, checks its signature and size, and runs the new
+version's self-test; then **Restart to update** closes the app, swaps the exe
+and opens the new version. If anything goes wrong the old version stays, and
+the activity log says why. Updates never touch your `data` folder. The button
+waits while the bot is running: stop it first.
+
+## Using the app
+
+Double-click **`TokyoGhoulBot.exe`** (or run `python app.py` from the source).
+
+1. Have the game open on any screen with the bottom menu (Territory, Story,
+   Team, ...). The bot taps **Story** or **Territory** itself.
+2. In **Territory wards**, click the wards to queue them, in the order to
+   play them (the red badge shows the order), and set **runs** and the
+   difficulty (C, B or A) on each card. To give every ward the same runs,
+   type the number in **All runs** above the list and press **Set all**;
+   click C, B or A in **All difficulty** to set every ward's difficulty. Or switch to **Story** at the top and
+   pick the book, Normal, Hard or Hell, and how many quests (0 = until the book is
+   caught up).
+3. Press **Start**. The **Queue** panel beside the ward list shows the wards
+   in play order: finished ones ticked, the one being played highlighted with
+   its runs left and a progress bar, then what comes next, and the runs done
+   in total. The panel above the buttons shows the current run; the log
+   below shows each step.
+   **Pause** (or **F8**) holds the bot where it is and **Resume** carries on
+   with the same queue and run count; **F10** or **Stop** ends it.
+4. The runs done in a ward queue are saved as they happen (in
+   `data/progress.json`). After a Stop, a crash or closing the app, pressing
+   **Start** with the same wards in the same order asks whether to continue
+   from there or start over. Finishing the whole queue clears it.
+
+Click a ward's name to rename it; names are saved. Turn on **Shut down the PC
+when it stops** to turn the PC off when the bot stops by itself or
+because of an error (not when you stop it).
+
+Whenever the bot stops without you (finished, stuck, emulator gone, or an
+error), Windows shows a silent notification that stays until you dismiss it.
+
+## Command line
+
+```powershell
+python bot.py                            # story: the book and difficulty that are open
+python bot.py --book re --story-difficulty hard   # story: Tokyo Ghoul:re on Hard
+python bot.py --wards 14:30 2:50:B       # ward 14 x30 on A, then ward 2 x50 on B
+python bot.py --mode ward                # repeat the ward whose screen is open, on A
+python bot.py --runs 30 --shutdown       # stop after 30 quests, then shut the PC down
+python bot.py --test                     # print what it sees, no taps
+python bot.py --help                     # every option
+```
+
+| Option | What it does |
+|---|---|
+| `--book tg` / `root-a` / `re` | story book: Tokyo Ghoul, Tokyo Ghoul √A, Tokyo Ghoul:re |
+| `--story-difficulty normal` / `hard` / `hell` | story difficulty (while one is locked, the bot plays the selected one) |
+| `--wards 14:30 2:50:B` | ward queue: `ward:runs` or `ward:runs:difficulty` |
+| `--difficulty B` | difficulty for wards that do not give one (default A) |
+| `--runs N` | stop after N cleared quests |
+| `--shutdown`, `--shutdown-delay 300` | shut the PC down when the bot stops by itself or because of an error, after 60 (or 300) seconds |
+| `--no-notify` | no Windows notification when the bot stops by itself |
+| `--mouse` | click with the mouse even when ADB taps work |
+| `--device 127.0.0.1:5565` | another BlueStacks instance / ADB port |
+
+## When it stops by itself
+
+- The ward queue or `--runs` is done.
+- Story: every episode of the chosen book is cleared on the chosen difficulty.
+- Stuck for 10 minutes on screens it does not know. Each unknown screen is
+  saved in `unknown/` after 60 seconds, so a rule can be added for it. Time
+  spent paused does not count.
+- The same button tapped 25 times in a row without the game moving on (the
+  tap does not work on that screen). The screen is saved in `unknown/`.
+  The limit is `max_repeats` in `data/rules.json`.
+- None of the queued wards has an active incident, so nothing could be played.
+  (Single wards without an incident are skipped and shown as skipped.)
+- The emulator stops answering (10 failed screenshots in a row). If the ADB
+  link drops, the bot reconnects by itself first.
+- An error in the bot itself (shown in the log). If the bot process is killed
+  or dies without a word, the app notices and treats it the same way.
+
+Each of these shows a Windows notification and, with the shutdown option on,
+shuts the PC down. An error before the bot gets going (BlueStacks not open,
+bad settings) only notifies: you have just pressed Start, so you are at the PC.
+
+While a shutdown counts down, the **Stop** button turns into **Keep PC on**,
+which cancels it; pressing **Start** again also cancels it. Outside the app,
+run `shutdown /a`.
+
+## How it works
+
+Every second the bot takes a screenshot and goes through the rules from top
+to bottom: first `data/rules.json` (screens every mode shares: battle,
+results, pop-ups), then `data/modes/<mode>.json` (finding and starting that
+mode's next quest). It acts on the first rule whose image is on screen.
+
+- **Story**: from another tab it taps **Story**. On the book page it moves
+  with **<** / **>** to the chosen book and opens it. On the chapter map it
+  selects Normal, Hard or Hell (the selected tab has a glow), goes to chapter 1,
+  and picks the first unlocked episode (teal title bar in Normal, orange in
+  Hard, pink in Hell) without a **Clear** badge; when none is left it opens the next
+  chapter, up to chapter 5.
+- **Wards**: from another tab it taps **Territory**. On a ward's screen it reads the ward number from the header. If
+  that ward has done its runs, or is not the one wanted, it goes back to the
+  Incident list, scrolls to the next ward (the list is sorted by capture
+  rate, so the order changes) and opens its **Details**. It selects the
+  difficulty if that one is not lit, then presses **Confirm**.
+
+Known wards are #1, 2, 3, 4, 7, 9, 11, 13, 14, 17, 20, 22, 23 (plus #8 and
+#21, which are hidden in the app). The app lists the wards in
+`data/wards/wards.json`; a new ward also needs its pictures in
+`data/wards/labels`, `headers` and `banners`.
+
+### Teaching it a new button
+
+1. Get the game to the screen with the button.
+2. `python -m tgbot.capture my_button --folder popups`, draw a box around the
+   button, press Enter. It is saved to `data/templates/popups/my_button.png`.
+3. Add a rule to `data/rules.json` if the screen can show up in any mode, or
+   to `data/modes/<mode>.json` if it belongs to one mode:
+
+   ```json
+   { "name": "my_button", "template": "my_button", "cooldown": 2 }
+   ```
+
+Rule fields: `template` (image name), `region` `[x1, y1, x2, y2]` to search
+only part of the screen, `tap_at` `[x, y]` to tap somewhere other than the
+match, `tap: false` to only recognise a screen, `unless` / `requires` (other
+templates that must be absent / present), `cooldown` seconds, `threshold`
+(0-1), `stop: true` to end the run. Coordinates are in game pixels
+(1080x1920).
+
+## Running from source and building
+
+```powershell
+python -m pip install --require-hashes -r requirements.lock   # Python 3.13
+python app.py                                                 # the app
+python -m unittest discover -s tests -t . -v                  # offline tests
+build.bat                                                     # makes TokyoGhoulBot.exe
+TokyoGhoulBot.exe --self-test report.json                     # checks a build
+```
+
+`build.bat` packs `data/` (rules, images, ward names) into the exe, so after
+changing a `.py` file or anything under `data/`, rebuild. Run from source,
+the app reads and writes the project's own `data/` folder.
+
+Releases are made by CI: merging a pull request to `main` whose version has
+no release yet builds the exe, self-tests it, signs the update manifest and
+publishes the release. See `AGENTS.md` and `CHANGELOG.md`.
+
+## Files
+
+```
+app.py                opens the app:      python app.py
+bot.py                command line:       python bot.py --help
+build.bat             builds TokyoGhoulBot.exe
+requirements.txt      Python packages (pins); requirements.lock adds hashes
+tgbot/                the code
+  app.py                the window; also runs the bot with --bot
+  ui.py                 dark theme and the window's custom controls
+  bot.py                main loop: screenshot, match rules, tap
+  device.py             BlueStacks: ADB screenshots, taps, swipes
+  vision.py             finding template images on the screen
+  story.py              story: next episode / chapter
+  wards.py              wards: queue, difficulty, Incident list
+  capture.py            saves a new template from the screen
+  notify.py             Windows notification when the bot stops
+  updater.py            signed in-app updates
+  selftest.py           offline checks of a built exe (--self-test)
+  paths.py, common.py   file locations, logging
+data/                 packed into the exe
+  rules.json            screens every mode shares
+  modes/                story.json, ward.json
+  templates/            button images: battle, popups, story, territory
+  wards/                wards.json (names), labels, headers, banners
+  icon.ico              window and exe icon
+packaging/            exe version info, update signing public key
+tests/                offline tests
+tools/                release_notes.py (CI)
+```
+
+Next to the exe, the app makes `data/` for your files (`app_settings.json`,
+`progress.json`, renamed wards) and `unknown/` for screens it did not
+recognise. Neither is part of the source.
+
+### What the app's activity log shows
+
+The bot's taps are hidden unless **Show taps** is on. You see what is being
+played and the runs done, for example:
+
+```
+Ward #14 Purple Kagune Ward (A): starting run 3/30
+Ward #14 Purple Kagune Ward: 3/30 runs done · 3/80 in total
+Playing Tokyo Ghoul:re · Normal · chapter 1 · episode #041
+Run 1/5 done · Tokyo Ghoul:re · Normal · chapter 1 · episode #041
+```

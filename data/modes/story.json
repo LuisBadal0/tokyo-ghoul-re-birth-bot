@@ -1,0 +1,24 @@
+{
+  "description": "Main story: opens the book from --book (Tokyo Ghoul, √A or :re), selects Normal or Hard from --story-difficulty, plays the first uncleared stage, then the next episode and chapter. From another tab it taps Story first.",
+  "rules": [
+    { "name": "play_next_stage", "template": "details_btn",
+      "region": [680, 890, 1040, 1060],
+      "unless": [{ "template": "clear_badge", "region": [20, 860, 360, 960] }],
+      "tap_at": [300, 960], "cooldown": 4, "starts_stage": true },
+
+    { "name": "episode_finished", "template": "details_btn",
+      "region": [680, 890, 1040, 1060],
+      "requires": [{ "template": "clear_badge", "region": [20, 860, 360, 960] }],
+      "tap_at": [60, 1840], "cooldown": 4 },
+
+    { "name": "book_tg",     "template": "book_tg",     "book": "tg",     "action": "open_book", "cooldown": 3, "threshold": 0.8 },
+    { "name": "book_root_a", "template": "book_root_a", "book": "root-a", "action": "open_book", "cooldown": 3, "threshold": 0.75 },
+    { "name": "book_re",     "template": "book_re",     "book": "re",     "action": "open_book", "cooldown": 3, "threshold": 0.8 },
+
+    { "name": "chapter_map", "template": "normal_tab",
+      "unless": ["details_btn"],
+      "action": "next_episode", "cooldown": 4 },
+
+    { "name": "go_to_story", "template": "nav_story", "threshold": 0.75, "cooldown": 5 }
+  ]
+}
