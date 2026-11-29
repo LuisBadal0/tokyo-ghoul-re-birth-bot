@@ -38,8 +38,9 @@ Windows may warn the first time you open it because it is not signed:
 ### Updates
 
 About 20 seconds after it starts, and every few hours, the app looks for a
-new version. When there is one, an **Update to vX.Y.Z** button appears at the
-top. It downloads the update, checks its signature and size, and runs the new
+new version. To look right away, click **Check for updates** at the top (it
+then shows **Up to date**, or the reason it could not check). When there is a
+new version, the button becomes **Update to vX.Y.Z**. It downloads the update, checks its signature and size, and runs the new
 version's self-test; then **Restart to update** closes the app, checks the
 file once more, swaps the exe and opens the new version. If anything goes wrong the old version stays, and
 the activity log says why. Updates never touch your `data` folder. The button
