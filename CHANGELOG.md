@@ -5,6 +5,14 @@ What changes for people using the bot. Versions follow
 
 ## [Unreleased]
 
+- Updates are checked once more right before they replace the exe: if the
+  downloaded file changed after it was checked, the update is not installed
+  and the bot stays on its current version.
+- If an update cannot even be started, the app says so and offers to retry,
+  instead of the Restart button doing nothing.
+- In the rare case an update leaves no exe in place, a note next to it says
+  how to get the bot back.
+
 ## [1.0.0] - 2026-11-29
 
 First public release.

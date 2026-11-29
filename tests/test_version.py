@@ -9,6 +9,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class VersionTests(unittest.TestCase):
+    def test_version_is_one_the_updater_accepts(self):
+        # A release whose version the app's updater rejects could never be installed by it.
+        from tgbot import updater
+        self.assertRegex(__version__, updater.VERSION)
+
     def test_version_info_matches(self):
         text = (ROOT / "packaging" / "version_info.txt").read_text(encoding="utf-8")
         numbers = ",".join(__version__.split(".")) + ",0"
