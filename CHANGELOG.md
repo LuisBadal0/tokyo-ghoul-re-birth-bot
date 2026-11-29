@@ -15,6 +15,9 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 - Updates are checked once more right before they replace the exe: if the
   downloaded file changed after it was checked, the update is not installed
   and the bot stays on its current version.
+- The bot is built with newer versions of OpenCV (5.1), numpy (2.5) and
+  cryptography (50). Button recognition is unchanged. cryptography 50 also
+  fixes a security issue in a part of it the bot does not use.
 
 ### Fixed
 
