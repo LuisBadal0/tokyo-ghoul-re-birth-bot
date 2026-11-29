@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+build/
+*.spec
+# Built files go to GitHub Releases, never into Git
+TokyoGhoulBot.exe
+*.exe.new
+*.exe.old
+releases/
+self-test.json
+# Your own files and screens: settings, progress, saved game screenshots
+unknown/
+data/app_settings.json
+data/progress.json

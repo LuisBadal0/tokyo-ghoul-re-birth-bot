@@ -1,0 +1,245 @@
+"""Territory wards: the ward queue, the ward screen and the Incident list.
+
+The Incident list (Territory > Incident) has one row per ward with an active
+incident, sorted by capture rate, so the order changes. Each row shows
+"Ward #NN" on the left and a Details button on the right; a row's ward is
+whichever label in data/wards/labels matches it best. Every label must stay
+there (even for wards hidden in the app) so look-alikes such as #3 and #8
+are told apart.
+
+data/wards/wards.json holds what each ward is ("Purple Kagune Ward", ...);
+the app lists only the wards in it.
+"""
+import json
+import os
+import time
+
+import cv2
+import numpy as np
+
+from . import paths
+from .common import Finished, log
+from .vision import best_match, load_numbered
+
+LIST_TOP, LIST_BOTTOM = 440, 1480  # visible part of the Incident list
+BACK_BUTTON = (60, 1840)
+
+# Ward screen: centres of the C / B / A difficulty icons. The selected one sits
+# on a bright cyan plate; on the plate's strip just left of the letter it
+# reads V about 170, the others about 94, cleared or not.
+DIFFICULTY_X = {"C": 365, "B": 545, "A": 723}
+DIFFICULTY_Y = 1160
+
+
+# ---------- ward names ----------
+
+def _read(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return {int(k): v for k, v in json.load(f).items()}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def load_info():
+    """{ward number: {"name": ..., "reward": ...}}: the wards shipped with the
+    app, with the names you gave them. Only shipped wards are listed, so an
+    update can add or remove wards without your file getting in the way."""
+    info = _read(paths.WARD_INFO)
+    if os.path.normcase(paths.USER_WARD_INFO) != os.path.normcase(paths.WARD_INFO):
+        for n, mine in _read(paths.USER_WARD_INFO).items():
+            if n in info and isinstance(mine, dict) and mine.get("name"):
+                info[n] = dict(info[n], name=mine["name"])
+    return info
+
+
+def save_info(info):
+    paths.ensure_folder(paths.USER_WARD_INFO)
+    with open(paths.USER_WARD_INFO, "w", encoding="utf-8") as f:
+        json.dump({str(k): info[k] for k in sorted(info)}, f, indent=2, ensure_ascii=False)
+
+
+# ---------- the ward screen ----------
+
+def selected_difficulty(screen):
+    """The difficulty whose plate is lit on the ward screen."""
+    v = cv2.cvtColor(screen[1136:1142], cv2.COLOR_BGR2HSV)[:, :, 2]
+    return max(DIFFICULTY_X, key=lambda d: v[:, DIFFICULTY_X[d] - 68:DIFFICULTY_X[d] - 50].mean())
+
+
+def ward_on_screen(screen, headers):
+    """Which ward's screen this is, from its "Ward #NN" header."""
+    return best_match(screen[310:375, 30:260], headers)
+
+
+# ---------- the Incident list ----------
+
+def details_rows(screen, details_tpl):
+    """y centres of the Details buttons inside the list."""
+    area = screen[LIST_TOP:LIST_BOTTOM]
+    r = cv2.matchTemplate(area, details_tpl, cv2.TM_CCOEFF_NORMED)
+    ys = []
+    for y, x in sorted(zip(*np.where(r > 0.85))):
+        if all(abs(y - a) > 40 for a in ys):
+            ys.append(y)
+    th = details_tpl.shape[0]
+    return [LIST_TOP + int(y) + th // 2 for y in ys]
+
+
+def visible_wards(screen, details_tpl, labels):
+    """{ward number: (x, y) of its Details button} for rows on screen."""
+    found = {}
+    for dy in details_rows(screen, details_tpl):
+        if dy - 80 < LIST_TOP or dy + 15 > LIST_BOTTOM:
+            continue  # label cut off at the edge of the list
+        ward = best_match(screen[dy - 80:dy + 10, 70:205], labels)
+        if ward is not None:
+            found[ward] = (795, dy)
+    return found
+
+
+def scroll_to_top(dev):
+    for _ in range(4):
+        dev.swipe(540, 700, 540, 1400, 300)
+        time.sleep(0.4)
+    time.sleep(1.2)
+
+
+def find_ward(dev, ward, details_tpl, labels, max_steps=12):
+    """On the Incident list, scroll until `ward` shows; return its Details
+    button position, or None if it is not in the list."""
+    scroll_to_top(dev)
+    last = None
+    for _ in range(max_steps):
+        rows = visible_wards(dev.screenshot(), details_tpl, labels)
+        if ward in rows:
+            return rows[ward]
+        if last is not None and set(rows) == last:
+            return None  # reached the end of the list
+        last = set(rows)
+        dev.swipe(540, 1200, 540, 900, 1500)  # slow drag, about one row
+        time.sleep(1.2)
+    return None
+
+
+# ---------- the queue ----------
+
+def parse_queue(items, default_difficulty):
+    """["14:30", "2:50:B"] -> [{"ward": 14, "runs": 30, "difficulty": "A"}, ...]"""
+    queue = []
+    for item in items or []:
+        parts = item.split(":")
+        if len(parts) not in (2, 3) or not parts[0].isdigit() or not parts[1].isdigit():
+            raise SystemExit(f"--wards takes ward:runs or ward:runs:difficulty, e.g. 14:30 or 14:30:A (got {item!r})")
+        diff = parts[2].upper() if len(parts) == 3 else default_difficulty
+        if diff not in DIFFICULTY_X:
+            raise SystemExit(f"Unknown difficulty {diff!r} in {item!r}; use C, B or A.")
+        queue.append({"ward": int(parts[0]), "runs": int(parts[1]), "difficulty": diff})
+    return queue
+
+
+class Wards:
+    """Handles the "ward_screen" and "open_ward" actions of modes/ward.json.
+
+    Each returns how to change the rule's tap: {"tap_at", "label", "name"}
+    or {"tap": False}; an empty dict keeps the rule as it is (Confirm).
+    With no queue it just repeats the open ward on `difficulty`.
+    """
+
+    def __init__(self, templates, queue_items, difficulty):
+        self.details_tpl = templates.get("incident_details")
+        self.labels = load_numbered(paths.WARD_LABELS)
+        self.headers = load_numbered(paths.WARD_HEADERS)
+        self.queue = parse_queue(queue_items, difficulty)
+        self.difficulty = difficulty
+        self.index = 0
+        self.base = 0  # clears counted when the current ward started
+        self.select_tries = 0
+        self.skipped = []  # wards left out: no active incident
+        self.names = {n: v.get("name", "") for n, v in load_info().items()}
+
+    def _title(self, ward):
+        name = self.names.get(ward, "")
+        return f"Ward #{ward} {name}".rstrip()
+
+    @property
+    def target(self):
+        return self.queue[self.index]
+
+    def announce(self):
+        if self.queue:
+            log("Ward queue: " + ", ".join(
+                f"{self._title(q['ward'])} x{q['runs']} ({q['difficulty']})" for q in self.queue))
+
+    def _advance(self, cleared):
+        self.index += 1
+        self.base = cleared
+        self.select_tries = 0
+        if self.index >= len(self.queue):
+            if self.skipped and cleared == 0:
+                log("None of the queued wards has an active incident: nothing was played.")
+                raise Finished("no_wards")
+            note = (f" ({len(self.skipped)} skipped, no active incident: "
+                    + ", ".join(f"#{w}" for w in self.skipped) + ")") if self.skipped else ""
+            log("Every ward in the queue is done" + note + ".")
+            raise Finished("runs")
+        log(f"Next: {self._title(self.target['ward'])} x{self.target['runs']}")
+
+    def ward_screen(self, screen, cleared):
+        want = self.difficulty
+        if self.queue:
+            done = cleared - self.base
+            if done >= self.target["runs"]:
+                runs = self.target["runs"]
+                log(f"{self._title(self.target['ward'])}: finished ({runs} run{'' if runs == 1 else 's'}).")
+                self._advance(cleared)
+                return {"tap_at": BACK_BUTTON, "label": "leave_ward", "name": "leave_ward"}
+            on = ward_on_screen(screen, self.headers)
+            if on != self.target["ward"]:
+                label = f"leave_ward_{on}"
+                return {"tap_at": BACK_BUTTON, "label": label, "name": label}
+            want = self.target["difficulty"]
+
+        if selected_difficulty(screen) != want:
+            self.select_tries += 1
+            if self.select_tries <= 3:
+                label = f"select_difficulty_{want}"
+                # its own name, so the rule's cooldown does not hold back Confirm
+                return {"tap_at": (DIFFICULTY_X[want], DIFFICULTY_Y), "label": label, "name": label}
+            log(f"Difficulty {want} will not select here (locked?); playing {selected_difficulty(screen)} instead.")
+        else:
+            self.select_tries = 0
+        if self.queue:
+            t = self.target
+            log(f"{self._title(t['ward'])} ({selected_difficulty(screen)}): "
+                f"starting run {cleared - self.base + 1}/{t['runs']}")
+        return {}
+
+    def cleared(self, count, runs):
+        """Log line after a quest is cleared."""
+        if self.queue:
+            t = self.target
+            total = sum(q["runs"] for q in self.queue)
+            log(f"{self._title(t['ward'])}: {count - self.base}/{t['runs']} runs done "
+                f"· {count}/{total} in total")
+        else:
+            log(f"Run {count}/{runs} done" if runs else f"Run {count} done")
+
+    def open_ward(self, dev, cleared):
+        if not self.queue:
+            return {"tap": False}
+        ward = self.target["ward"]
+        pos = find_ward(dev, ward, self.details_tpl, self.labels)
+        if pos:
+            return {"tap_at": pos, "label": f"open_ward_{ward}"}
+        log(f"Ward #{ward} is not in the Incident list (no active incident?). Skipping it.")
+        self.skipped.append(ward)
+        self._advance(cleared)
+        return {"tap": False}
+
+    def describe(self, screen, action):
+        if action == "ward_screen":
+            return (f"ward #{ward_on_screen(screen, self.headers)}, "
+                    f"selected difficulty: {selected_difficulty(screen)}, "
+                    f"wanted: {self.target['difficulty'] if self.queue else self.difficulty}")
+        return f"wards visible in the list: {visible_wards(screen, self.details_tpl, self.labels)}"

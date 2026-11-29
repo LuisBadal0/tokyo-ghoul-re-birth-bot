@@ -1,0 +1,141 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its earlier run; runs on main each finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.13.13'
+      - name: Install
+        run: python -m pip install --require-hashes -r requirements.lock
+      - name: Tests
+        run: python -m unittest discover -s tests -t . -v
+      - name: Build TokyoGhoulBot.exe
+        run: cmd /c build.bat
+      - name: Self-test the exe
+        # The windowed exe has no console: wait for it and read its report.
+        run: |
+          $p = Start-Process -FilePath .\TokyoGhoulBot.exe -ArgumentList '--self-test', "$env:RUNNER_TEMP\self-test.json" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\self-test.json"
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Package
+        run: |
+          $version = python -c "import tgbot; print(tgbot.__version__)"
+          New-Item -ItemType Directory -Force releases | Out-Null
+          $name = "TokyoGhoulBot-$version-Windows-x64.exe"
+          Copy-Item TokyoGhoulBot.exe "releases\$name"
+          $hash = (Get-FileHash "releases\$name" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name" | Out-File -Encoding ascii releases\SHA256SUMS.txt
+      - name: Release notes
+        # CHANGELOG.md's section for this version; fails if it is missing or empty.
+        run: python tools/release_notes.py --output releases/RELEASE_NOTES.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: TokyoGhoulBot-Windows-x64
+          path: |
+            releases/*.exe
+            releases/SHA256SUMS.txt
+            releases/RELEASE_NOTES.md
+          if-no-files-found: error
+
+  release:
+    # Publishes a release when a merge to main carries a version that has no release yet.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: TokyoGhoulBot-Windows-x64
+          path: release
+      - name: Decide whether to publish
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          exe=$(ls release/TokyoGhoulBot-*-Windows-x64.exe)
+          version=${exe##*/TokyoGhoulBot-}
+          version=${version%-Windows-x64.exe}
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; keeping its published files."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Publishing $tag."
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - if: steps.decide.outputs.publish == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*.exe
+      - name: Sign the in-app update manifest
+        # The app installs an update only when update.json verifies against the
+        # public key built into it, so a release is never published unsigned.
+        if: steps.decide.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.decide.outputs.tag }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "UPDATE_SIGNING_KEY is not set; refusing to publish an unsigned update." >&2
+            exit 1
+          fi
+          exe=$(ls release/TokyoGhoulBot-*-Windows-x64.exe)
+          python3 - "$exe" "${TAG#v}" "$TAG" > release/update.json <<'PY'
+          import hashlib, json, os, sys
+          path, version, tag = sys.argv[1:]
+          data = open(path, "rb").read()
+          exe = {"name": os.path.basename(path), "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+          print(json.dumps({"schema": 1, "version": version, "tag": tag, "exe": exe}, indent=2))
+          PY
+          key="$RUNNER_TEMP/update-signing-key.pem"
+          (umask 077; printenv UPDATE_SIGNING_KEY > "$key")
+          openssl dgst -sha256 -sign "$key" -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 \
+            -out release/update.json.sig release/update.json
+          rm -f "$key"
+          # Check against the public key committed at this exact commit (the app embeds the same key).
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/$GH_REPO/contents/packaging/update-signing-key.pub?ref=$GITHUB_SHA" > "$RUNNER_TEMP/update-signing-key.pub"
+          openssl dgst -sha256 -verify "$RUNNER_TEMP/update-signing-key.pub" -sigopt rsa_padding_mode:pss \
+            -sigopt rsa_pss_saltlen:32 -signature release/update.json.sig release/update.json
+      - name: Publish release
+        if: steps.decide.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.decide.outputs.tag }}
+        run: |
+          gh release create "$TAG" release/*.exe release/SHA256SUMS.txt release/update.json release/update.json.sig \
+            --target "$GITHUB_SHA" --title "Tokyo Ghoul re Birth bot $TAG" \
+            --notes-file release/RELEASE_NOTES.md

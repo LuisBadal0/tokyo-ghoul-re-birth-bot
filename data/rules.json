@@ -1,0 +1,25 @@
+{
+  "interval": 1.0,
+  "threshold": 0.9,
+  "unknown_after_seconds": 60,
+  "give_up_after_minutes": 10,
+  "idle_tap": null,
+
+  "_comment": "Screens every mode shares. Each mode adds its own rules from modes/<mode>.json after these.",
+
+  "rules": [
+    { "name": "ok_popup",        "template": "ok_popup",          "cooldown": 2, "threshold": 0.85 },
+    { "name": "close_popup",     "template": "close_popup",       "cooldown": 2 },
+    { "name": "ok_popup2",       "template": "ok_popup2",         "cooldown": 2, "threshold": 0.85 },
+    { "name": "quest_cleared",   "template": "quest_cleared_tap", "cooldown": 4, "counts_as_clear": true },
+    { "name": "results_next",    "template": "next_red",          "cooldown": 2 },
+    { "name": "results_wait",    "template": "results_title",
+      "unless": ["next_red"], "tap_at": [540, 1800], "cooldown": 5 },
+    { "name": "ward_results_wait", "template": "results_title_ward",
+      "unless": ["next_red"], "tap_at": [540, 1800], "cooldown": 5 },
+    { "name": "begin_battle",    "template": "begin_battle",      "cooldown": 5, "starts_quest": true },
+    { "name": "skip_yes",        "template": "yes_red",           "cooldown": 2 },
+    { "name": "story_skip",      "template": "story_skip",        "cooldown": 3 },
+    { "name": "in_battle",       "template": "battle_menu",       "tap": false, "cooldown": 0 }
+  ]
+}

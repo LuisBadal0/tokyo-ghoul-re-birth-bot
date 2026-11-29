@@ -1,0 +1,125 @@
+"""The in-app updater: signed manifest, download checks, helper and clean-up.
+Offline: a throwaway key signs test manifests; nothing is downloaded."""
+import hashlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+from tgbot import __version__, updater
+
+ROOT = Path(__file__).resolve().parents[1]
+KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+PUBLIC = KEY.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+
+
+def sign(data, key=KEY):
+    # Same scheme as CI's: openssl dgst -sha256 -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32
+    return key.sign(data, padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=32), hashes.SHA256())
+
+
+def manifest(version="9.9.9", payload=b"new exe", **changes):
+    data = {"schema": 1, "version": version, "tag": f"v{version}",
+            "exe": {"name": updater.asset_name(version), "sha256": hashlib.sha256(payload).hexdigest(),
+                    "size": len(payload)}}
+    data.update(changes)
+    return json.dumps(data).encode()
+
+
+class Response(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+def opener_for(files):
+    return lambda url, timeout=30: Response(files[url])
+
+
+class ManifestTests(unittest.TestCase):
+    def test_signed_manifest_is_read(self):
+        data = manifest()
+        release = updater.read_manifest(data, sign(data), PUBLIC)
+        self.assertEqual(release["version"], "9.9.9")
+        self.assertEqual(release["url"], updater.download_url("v9.9.9", "TokyoGhoulBot-9.9.9-Windows-x64.exe"))
+
+    def test_tampered_manifest_is_refused(self):
+        data = manifest()
+        with self.assertRaises(updater.UpdateError):
+            updater.read_manifest(data.replace(b"9.9.9", b"9.9.8"), sign(data), PUBLIC)
+
+    def test_other_key_is_refused(self):
+        other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        data = manifest()
+        with self.assertRaises(updater.UpdateError):
+            updater.read_manifest(data, sign(data, other), PUBLIC)
+
+    def test_bad_fields_are_refused(self):
+        for data in (manifest(tag="v1.0.0"), manifest(schema=2), manifest(version="1.0"),
+                     manifest(exe={"name": "evil.exe", "sha256": "0" * 64, "size": 1})):
+            with self.subTest(data=data), self.assertRaises(updater.UpdateError):
+                updater.read_manifest(data, sign(data), PUBLIC)
+
+    def test_check_offers_only_newer_versions(self):
+        for version, offered in (("9.9.9", True), (__version__, False), ("0.0.1", False)):
+            data = manifest(version)
+            files = {updater.MANIFEST_URL: data, updater.SIGNATURE_URL: sign(data)}
+            release = updater.check(__version__, opener_for(files), PUBLIC)
+            self.assertEqual(release is not None, offered, version)
+
+    def test_built_in_key_matches_the_committed_one(self):
+        committed = (ROOT / "packaging" / "update-signing-key.pub").read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(updater.PUBLIC_KEY.strip(), committed.strip())
+
+
+class DownloadTests(unittest.TestCase):
+    def release(self, payload):
+        data = manifest(payload=payload)
+        return updater.read_manifest(data, sign(data), PUBLIC)
+
+    def test_matching_download_is_kept(self):
+        release = self.release(b"new exe")
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "TokyoGhoulBot.exe.new"
+            updater.download(release, target, opener=opener_for({release["url"]: b"new exe"}))
+            self.assertEqual(target.read_bytes(), b"new exe")
+
+    def test_changed_download_is_thrown_away(self):
+        release = self.release(b"new exe")
+        for served in (b"NEW EXE", b"new exe plus more", b"new"):
+            with tempfile.TemporaryDirectory() as folder, self.subTest(served=served):
+                target = Path(folder) / "TokyoGhoulBot.exe.new"
+                with self.assertRaises(updater.UpdateError):
+                    updater.download(release, target, opener=opener_for({release["url"]: served}))
+                self.assertEqual(list(Path(folder).iterdir()), [])
+
+
+class SwapTests(unittest.TestCase):
+    def test_helper_is_plain_ascii(self):
+        updater.HELPER.encode("ascii")
+
+    def test_finish_reports_and_tidies_up(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            exe = folder / "TokyoGhoulBot.exe"
+            exe.write_bytes(b"x")
+            updater.previous(exe).write_bytes(b"old")
+            (folder / "result.json").write_text(json.dumps({"ok": True, "version": __version__}))
+            self.assertEqual(updater.finish(exe, __version__, folder), f"Updated to version {__version__}.")
+            self.assertFalse(updater.previous(exe).exists())
+            self.assertFalse((folder / "result.json").exists())
+            self.assertIsNone(updater.finish(exe, __version__, folder))
+
+    def test_not_offered_when_run_from_source(self):
+        self.assertIsNone(updater.exe_location(frozen=False))
+        self.assertFalse(updater.Updater(exe=None).check())
+
+
+if __name__ == "__main__":
+    unittest.main()

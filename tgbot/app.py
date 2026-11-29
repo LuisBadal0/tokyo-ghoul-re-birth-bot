@@ -1,0 +1,1245 @@
+"""The launcher window (TokyoGhoulBot.exe, or  python app.py).
+
+Click wards to queue them, in the order you want them played, set how many
+runs and which difficulty, and press Start. Ward names are editable and saved
+to data/wards/wards.json. The bot runs as a second process of the same
+program (`--bot ...`), so its output can be shown here and Stop can end it.
+"""
+import json
+import os
+import queue
+import re
+import subprocess
+import sys
+import threading
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+from . import __version__, paths, ui, updater, wards
+from .common import NO_WINDOW, cancel_shutdown, run_hidden, shutdown_pc
+from .notify import notify_stop
+from .story import BOOKS
+
+FROZEN = getattr(sys, "frozen", False)
+TITLE = "Tokyo Ghoul bot"
+
+
+class WardCard(tk.Frame):
+    """One ward: order badge, banner, editable name, runs and difficulty.
+    Clicking the card (not its inputs) adds it to or removes it from the queue."""
+
+    def __init__(self, master, app, number, info):
+        super().__init__(master, bg=ui.CARD, highlightthickness=1, highlightbackground=ui.BORDER)
+        self.app, self.number = app, number
+        self.selected = self.hovered = False
+        self.runs = tk.StringVar(value="10")
+        self.diff = tk.StringVar(value="A")
+        self.name = tk.StringVar(value=info.get("name", ""))
+
+        self.strip = tk.Frame(self, width=4, bg=ui.CARD)
+        self.strip.pack(side="left", fill="y")
+        body = tk.Frame(self, bg=ui.CARD)
+        body.pack(side="left", fill="both", expand=True, padx=(10, 14), pady=10)
+        body.grid_columnconfigure(2, weight=1)
+
+        self.badge = ui.Badge(body, ui.CARD)
+        self.badge.grid(row=0, column=0, padx=(0, 12))
+        banner = tk.Label(body, bg=ui.CARD, cursor="hand2")
+        path = os.path.join(paths.WARD_BANNERS, f"{number}.png")
+        if os.path.exists(path):
+            self.image = tk.PhotoImage(file=path).subsample(3, 3)
+            banner.configure(image=self.image)
+        banner.grid(row=0, column=1, padx=(0, 16))
+
+        text = tk.Frame(body, bg=ui.CARD, cursor="hand2")
+        text.grid(row=0, column=2, sticky="w")
+        num = tk.Label(text, text=f"WARD #{number}", bg=ui.CARD, fg=ui.ACCENT, font=ui.font(8, "bold"), cursor="hand2")
+        num.pack(anchor="w")
+        self.entry = tk.Entry(text, textvariable=self.name, width=17, font=ui.font(11, "bold"), bg=ui.CARD,
+                              fg=ui.TEXT, insertbackground=ui.TEXT, relief="flat", highlightthickness=1,
+                              highlightbackground=ui.CARD, highlightcolor=ui.ACCENT)
+        self.entry.pack(anchor="w", pady=(1, 1), ipady=2)
+        self.entry.bind("<FocusIn>", lambda e: self.entry.configure(bg=ui.INPUT))
+        self.entry.bind("<FocusOut>", lambda e: (self._paint(), app.save_names()))
+        self.entry.bind("<Return>", lambda e: self.focus_set())
+        reward = info.get("reward", "")
+        rew = tk.Label(text, text=f"Rewards: {reward}" if reward else " ", bg=ui.CARD, fg=ui.MUTED,
+                       font=ui.font(9), cursor="hand2")
+        rew.pack(anchor="w")
+
+        runs_box = tk.Frame(body, bg=ui.CARD)
+        runs_box.grid(row=0, column=3, padx=(12, 16))
+        runs_lbl = tk.Label(runs_box, text="RUNS", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold"))
+        runs_lbl.pack(anchor="w")
+        self.stepper = ui.Stepper(runs_box, self.runs, lo=1)
+        self.stepper.pack(pady=(3, 0))
+
+        diff_box = tk.Frame(body, bg=ui.CARD)
+        diff_box.grid(row=0, column=4)
+        diff_lbl = tk.Label(diff_box, text="DIFFICULTY", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold"))
+        diff_lbl.pack(anchor="w")
+        ui.Segmented(diff_box, [("C", "C"), ("B", "B"), ("A", "A")], self.diff, small=True).pack(pady=(3, 0))
+
+        self.paintable = [self, self.strip, body, self.badge, banner, text, num, rew,
+                          runs_box, runs_lbl, diff_box, diff_lbl]
+        for w in (self, body, self.badge, banner, text, num, rew):
+            w.bind("<Button-1>", lambda e: app.toggle(self.number))
+        for w in self.paintable + [self.entry]:
+            w.bind("<Enter>", self._enter, add="+")
+            w.bind("<Leave>", self._leave, add="+")
+        for v in (self.runs, self.diff):
+            v.trace_add("write", lambda *a: app.update_summary())
+        self._paint()
+
+    def _enter(self, _):
+        if not self.hovered:
+            self.hovered = True
+            self._paint()
+
+    def _leave(self, e):
+        if not ui.inside(self, self.winfo_containing(e.x_root, e.y_root)):
+            self.hovered = False
+            self._paint()
+
+    def set_order(self, position):
+        """position: 1, 2, ... in the queue, or None."""
+        self.selected = position is not None
+        self.badge.set(position)
+        self._paint()
+
+    def _paint(self):
+        if self.selected:
+            bg = "#311a21" if self.hovered else ui.CARD_ON
+        else:
+            bg = ui.CARD_HOVER if self.hovered else ui.CARD
+        for w in self.paintable:
+            w.configure(bg=bg)
+        self.strip.configure(bg=ui.ACCENT if self.selected else bg)
+        self.configure(highlightbackground=ui.ACCENT_DARK if self.selected else ui.BORDER)
+        if self.focus_get() is not self.entry:
+            self.entry.configure(bg=bg)
+        self.entry.configure(highlightbackground=bg)
+
+    def runs_value(self):
+        return self.stepper.value()
+
+
+class BookCard(tk.Frame):
+    """One story book (its title art and name); click to choose it."""
+
+    def __init__(self, master, key, variable):
+        super().__init__(master, bg=ui.CARD_HOVER, highlightthickness=2, highlightbackground=ui.BORDER,
+                         cursor="hand2")
+        self.key, self.var = key, variable
+        inner = tk.Frame(self, bg=ui.CARD_HOVER, width=262, height=112, cursor="hand2")
+        inner.pack(padx=2, pady=2)
+        inner.pack_propagate(False)
+        art = tk.Label(inner, bg=ui.CARD_HOVER, cursor="hand2")
+        path = os.path.join(paths.TEMPLATES, "story", f"book_{key.replace('-', '_')}.png")
+        if os.path.exists(path):
+            self.image = tk.PhotoImage(file=path).zoom(3).subsample(8)  # 37.5 %
+            art.configure(image=self.image)
+        art.pack(expand=True, pady=(10, 0))
+        name = tk.Label(inner, text=BOOKS[key], bg=ui.CARD_HOVER, fg=ui.TEXT, font=ui.font(10, "bold"),
+                        cursor="hand2")
+        name.pack(pady=(4, 10))
+        self.parts = [self, inner, art, name]
+        for w in self.parts:
+            w.bind("<Button-1>", lambda e: self.var.set(self.key))
+        variable.trace_add("write", lambda *a: self._paint())
+        self._paint()
+
+    def _paint(self):
+        on = self.var.get() == self.key
+        bg = ui.CARD_ON if on else ui.CARD_HOVER
+        for w in self.parts:
+            w.configure(bg=bg)
+        self.configure(highlightbackground=ui.ACCENT if on else ui.BORDER)
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        # Stay hidden until built and dark: otherwise Windows shows a light
+        # window and title bar first.
+        self.withdraw()
+        self._loading = True  # skip summary updates while the cards are filled in
+        self.title(TITLE)
+        self.configure(bg=ui.BG)
+        self.geometry("960x1000")
+        self.minsize(900, 760)
+        if os.path.exists(paths.ICON):
+            try:
+                self.iconbitmap(default=paths.ICON)
+            except tk.TclError:
+                pass
+        ui.style_scrollbars(self)
+
+        self.proc = None
+        self.lines = queue.Queue()
+        self.info = wards.load_info()
+        self.order = []  # ward numbers in play order
+        self.cards = {}
+        self.mode = tk.StringVar(value="wards")
+        self.story_runs = tk.StringVar(value="0")
+        self.book = tk.StringVar(value="tg")
+        self.story_diff = tk.StringVar(value="normal")
+        self.shutdown = tk.BooleanVar()
+        self.delay = tk.StringVar(value="60")
+        self.total = 0  # quests this run will play (0 = open-ended)
+        self.stop_reason = None
+        self.run_shutdown = False  # the shutdown choice of the run in progress
+        self.run_delay = 60
+        self.running = False           # a bot process is going (until its output ends)
+        self.bot_started = False       # it got past set-up ("Running." line)
+        self.shutdown_pending = False  # a shutdown is counting down; Stop cancels it
+        # The ward queue being played: [{"ward", "runs", "diff", "base", "done"}],
+        # base = runs done before this session, done = runs done in all.
+        self.run_queue = []
+        self.run_pos = 0     # index of the ward being played
+        self.count_base = 0  # runs of the queue done before this session
+
+        self._build_header()
+        self._build_log()
+        self._build_footer()
+        self._build_progress()
+        self._build_body()
+        self._restore()
+        self._loading = False
+        self.update_summary()
+        ui.dark_title_bar(self)
+        ui.fast_resize(self)
+        self.deiconify()
+        self.bind_all("<MouseWheel>", self._wheel)
+        self.protocol("WM_DELETE_WINDOW", self._close)
+        self.after(150, self._pump)
+        self.updater = updater.Updater()
+        self._start_updates()
+
+    # ---------- layout ----------
+    def _build_header(self):
+        top = tk.Frame(self, bg=ui.BG)
+        top.pack(fill="x", padx=24, pady=(18, 4))
+        ui.Tile(top, ui.BG).pack(side="left")
+        words = tk.Frame(top, bg=ui.BG)
+        words.pack(side="left", padx=(14, 0))
+        line = tk.Frame(words, bg=ui.BG)
+        line.pack(anchor="w")
+        tk.Label(line, text="TOKYO GHOUL", bg=ui.BG, fg=ui.TEXT, font=("Bahnschrift SemiBold", 21)).pack(side="left")
+        tk.Label(line, text="re:BIRTH", bg=ui.ACCENT, fg="#ffffff", font=("Bahnschrift SemiBold", 9),
+                 padx=6, pady=0).pack(side="left", padx=(10, 0), pady=(6, 0))
+        # What the bot is doing right now, or what Start would do.
+        self.subtitle = tk.Label(words, bg=ui.BG, fg=ui.MUTED, font=ui.font(9), anchor="w")
+        self.subtitle.pack(anchor="w")
+        self.finish_text = ""  # how the last run ended, shown until the next Start
+        tk.Label(line, text=f"v{__version__}", bg=ui.BG, fg=ui.FAINT, font=ui.font(9)).pack(
+            side="left", padx=(8, 0), pady=(6, 0))
+        self.pill = ui.StatusCard(top)
+        self.pill.pack(side="right")
+        # Shown only when there is something to do with an update.
+        self.update_btn = ui.Button(top, "", self._update_clicked, kind="ghost", size=10, padx=16, pady=8)
+        self._update_shown = False
+
+        bar = tk.Frame(self, bg=ui.BG)
+        bar.pack(fill="x", padx=24, pady=(10, 6))
+        self.mode_switch = ui.Segmented(bar, [("wards", "Territory wards"), ("story", "Story")], self.mode,
+                                        command=self._mode_changed)
+        self.mode_switch.pack(side="left")
+        self.summary = tk.Label(bar, bg=ui.BG, fg=ui.MUTED, font=ui.font(10), anchor="e")
+        self.summary.pack(side="right")
+
+    def _build_body(self):
+        self.body = tk.Frame(self, bg=ui.BG)
+        self.body.pack(fill="both", expand=True, padx=24, pady=(6, 8))
+
+        # Territory wards: a scrolling list of cards.
+        self.wards_panel = tk.Frame(self.body, bg=ui.BG)
+        head = tk.Frame(self.wards_panel, bg=ui.BG)
+        head.pack(fill="x", pady=(0, 8))
+        tk.Label(head, text="Click wards to queue them (red number = play order).",
+                 bg=ui.BG, fg=ui.MUTED, font=ui.font(9)).pack(side="left")
+        ui.Button(head, "Clear queue", self._clear, kind="subtle", size=9, padx=10, pady=3).pack(side="right")
+        # Runs for every ward at once.
+        self.all_runs = tk.StringVar(value="10")
+        ui.Button(head, "Set all", self._set_all_runs, kind="subtle", size=9, padx=10,
+                  pady=3).pack(side="right", padx=(6, 16))
+        ui.Stepper(head, self.all_runs, lo=1).pack(side="right")
+        tk.Label(head, text="ALL RUNS", bg=ui.BG, fg=ui.FAINT, font=ui.font(8, "bold")).pack(side="right", padx=(0, 8))
+        # Difficulty for every ward: clicking C, B or A applies it at once.
+        self.all_diff = tk.StringVar(value="")
+        ui.Segmented(head, [("C", "C"), ("B", "B"), ("A", "A")], self.all_diff, command=self._set_all_diff,
+                     small=True).pack(side="right", padx=(0, 16))
+        tk.Label(head, text="ALL DIFFICULTY", bg=ui.BG, fg=ui.FAINT,
+                 font=ui.font(8, "bold")).pack(side="right", padx=(0, 8))
+
+        row = tk.Frame(self.wards_panel, bg=ui.BG)
+        row.pack(fill="both", expand=True)
+        self._build_queue_panel(row)
+        area = tk.Frame(row, bg=ui.BG)
+        area.pack(side="left", fill="both", expand=True)
+        self.canvas = tk.Canvas(area, bg=ui.BG, highlightthickness=0)
+        bar = ttk.Scrollbar(area, orient="vertical", command=self.canvas.yview, style="Dark.Vertical.TScrollbar")
+        self._card_items, self._cards_width, self._cards_job = [], 0, None
+        self.canvas.bind("<Configure>", self._list_resized)
+        self.canvas.configure(yscrollcommand=bar.set)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        bar.pack(side="right", fill="y", padx=(8, 0))
+        self.list_area = area
+
+        # Only wards listed in wards.json are offered. Their label images in
+        # data/wards/labels stay either way: the bot needs every label to tell
+        # look-alike rows (#3 / #8) apart in the Incident list.
+        # Each card is its own item on the canvas (not one tall frame holding
+        # them all), so Tk hides the cards scrolled out of view, and only
+        # the visible ones are redrawn when the window is restored or resized.
+        for n in sorted(self.info):
+            self.cards[n] = WardCard(self.canvas, self, n, self.info[n])
+        self.update_idletasks()  # card heights
+        y = 0
+        for card in self.cards.values():
+            self._card_items.append(self.canvas.create_window((0, y), window=card, anchor="nw"))
+            y += card.winfo_reqheight() + 8
+        self.canvas.configure(scrollregion=(0, 0, 1, y))
+
+        # Story: which book, which difficulty, and a run limit.
+        self.story_panel = tk.Frame(self.body, bg=ui.CARD, highlightthickness=1, highlightbackground=ui.BORDER)
+        box = tk.Frame(self.story_panel, bg=ui.CARD)
+        box.pack(fill="x", padx=24, pady=22)
+        tk.Label(box, text="Main story", bg=ui.CARD, fg=ui.TEXT, font=ui.font(15, "bold")).pack(anchor="w")
+        tk.Label(box, bg=ui.CARD, fg=ui.MUTED, font=ui.font(10), justify="left", wraplength=840,
+                 text="The bot opens Story from any screen with the bottom menu, picks the book and difficulty "
+                      "below, and plays the first stage that is not cleared, then the next episode and chapter "
+                      "until it catches up with the story.").pack(anchor="w", pady=(6, 18))
+
+        tk.Label(box, text="BOOK", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
+        books = tk.Frame(box, bg=ui.CARD)
+        books.pack(anchor="w", pady=(6, 18))
+        self.book_cards = {}
+        for i, key in enumerate(BOOKS):
+            card = BookCard(books, key, self.book)
+            card.grid(row=0, column=i, padx=(0, 10))
+            self.book_cards[key] = card
+
+        row = tk.Frame(box, bg=ui.CARD)
+        row.pack(anchor="w", fill="x")
+        left = tk.Frame(row, bg=ui.CARD)
+        left.pack(side="left", anchor="n")
+        tk.Label(left, text="DIFFICULTY", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
+        ui.Segmented(left, [("normal", "Normal"), ("hard", "Hard"), ("hell", "Hell")], self.story_diff).pack(anchor="w", pady=(6, 4))
+        tk.Label(left, text="A locked difficulty is skipped: the bot\nplays the one that is selected instead.",
+                 bg=ui.CARD, fg=ui.MUTED, font=ui.font(9), justify="left").pack(anchor="w")
+        right = tk.Frame(row, bg=ui.CARD)
+        right.pack(side="left", anchor="n", padx=(48, 0))
+        tk.Label(right, text="STOP AFTER", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
+        steps = tk.Frame(right, bg=ui.CARD)
+        steps.pack(anchor="w", pady=(6, 4))
+        ui.Stepper(steps, self.story_runs, lo=0).pack(side="left")
+        tk.Label(steps, text="quests", bg=ui.CARD, fg=ui.TEXT, font=ui.font(10)).pack(side="left", padx=(8, 0))
+        tk.Label(right, text="0 = until the story is caught up", bg=ui.CARD, fg=ui.MUTED,
+                 font=ui.font(9)).pack(anchor="w")
+        for v in (self.story_runs, self.book, self.story_diff):
+            v.trace_add("write", lambda *a: self.update_summary())
+
+    def _build_progress(self):
+        box = tk.Frame(self, bg=ui.PANEL, highlightthickness=1, highlightbackground=ui.BORDER)
+        box.pack(side="bottom", fill="x", padx=24, pady=(0, 10))
+        inner = tk.Frame(box, bg=ui.PANEL)
+        inner.pack(fill="x", padx=16, pady=12)
+        line = tk.Frame(inner, bg=ui.PANEL)
+        line.pack(fill="x")
+        self.now_lbl = tk.Label(line, text="Not running", bg=ui.PANEL, fg=ui.TEXT, font=ui.font(10, "bold"))
+        self.now_lbl.pack(side="left")
+        self.count_lbl = tk.Label(line, text="", bg=ui.PANEL, fg=ui.MUTED, font=ui.font(10))
+        self.count_lbl.pack(side="right")
+        self.bar = ui.ProgressBar(inner, ui.PANEL)
+        self.bar.pack(fill="x", pady=(8, 6))
+        self.last_lbl = tk.Label(inner, text="F8 pauses the bot, F10 stops it.", bg=ui.PANEL, fg=ui.FAINT,
+                                 font=ui.font(9))
+        self.last_lbl.pack(anchor="w")
+
+    def _build_footer(self):
+        foot = tk.Frame(self, bg=ui.BG)
+        foot.pack(side="bottom", fill="x", padx=24, pady=(0, 12))
+        # Shuts down when the bot stops by itself: done, stuck or an error.
+        ui.Toggle(foot, "Shut down the PC when it stops", self.shutdown, bg=ui.BG).pack(side="left")
+        tk.Label(foot, text="after", bg=ui.BG, fg=ui.MUTED, font=ui.font(10)).pack(side="left", padx=(12, 6))
+        ui.Stepper(foot, self.delay, lo=10, hi=3600, step=10).pack(side="left")
+        tk.Label(foot, text="s", bg=ui.BG, fg=ui.MUTED, font=ui.font(10)).pack(side="left", padx=(6, 0))
+        self.start_btn = ui.Button(foot, "\u25b6  START", self._start, kind="primary", size=11, padx=28, pady=9)
+        self.start_btn.pack(side="right")
+        self.stop_btn = ui.Button(foot, "\u25a0  STOP", self._stop, kind="ghost", size=11, padx=20, pady=8)
+        self.stop_btn.pack(side="right", padx=(0, 10))
+        self.stop_btn.set_enabled(False)
+        self.pause_btn = ui.Button(foot, self.PAUSE_TEXT, self._pause, kind="ghost", size=11, padx=20, pady=8)
+        self.pause_btn.pack(side="right", padx=(0, 10))
+        self.pause_btn.set_enabled(False)
+        self.paused = False
+
+    def _build_log(self):
+        box = tk.Frame(self, bg=ui.PANEL, highlightthickness=1, highlightbackground=ui.BORDER)
+        box.pack(side="bottom", fill="x", padx=24, pady=(0, 20))
+        head = tk.Frame(box, bg=ui.PANEL)
+        head.pack(fill="x", padx=12, pady=(8, 4))
+        tk.Label(head, text="ACTIVITY", bg=ui.PANEL, fg=ui.FAINT, font=ui.font(8, "bold")).pack(side="left")
+        self.history = []  # every line from the bot; taps are shown only with "Show taps"
+        self.show_taps = tk.BooleanVar(value=False)
+        ui.Toggle(head, "Show taps", self.show_taps, bg=ui.PANEL).pack(side="right")
+        self.show_taps.trace_add("write", lambda *a: self._redraw_log())
+        self.log = tk.Text(box, height=9, font=(ui.MONO, 9), bg="#0b0b0f", fg=ui.TEXT, relief="flat",
+                           padx=12, pady=8, wrap="word", insertbackground=ui.TEXT, highlightthickness=0,
+                           state="disabled", cursor="arrow")
+        self.log.pack(fill="both", expand=True)
+        for tag, colour in (("time", ui.FAINT), ("err", ui.ACCENT), ("ok", ui.GREEN), ("ward", ui.BLUE),
+                            ("cmd", ui.AMBER), ("act", ui.MUTED), ("msg", ui.TEXT)):
+            self.log.tag_configure(tag, foreground=colour)
+        self.log.configure(state="normal")
+        self.log.insert("end", "The bot's log shows up here when it runs.\n", "time")
+        self.log.configure(state="disabled")
+
+    # A size change bigger than this is a maximize / restore, not a drag:
+    # follow it at once instead of waiting for the drag to pause.
+    BIG_RESIZE = 60
+
+    def _list_resized(self, e):
+        """Stretch the ward cards to the list's width. During a window drag
+        it waits until the drag pauses; it is skipped when only the height
+        changed."""
+        if e.width == self._cards_width or e.width <= 1:
+            return
+        jump = abs(e.width - self._cards_width) > self.BIG_RESIZE or not self.winfo_viewable()
+        self._cards_width = e.width
+        if self._cards_job:
+            self.after_cancel(self._cards_job)
+            self._cards_job = None
+        if jump:
+            self._fit_cards()
+        else:
+            self._cards_job = self.after(120, self._fit_cards)
+
+    def _fit_cards(self):
+        self._cards_job = None
+        for item in self._card_items:
+            self.canvas.itemconfigure(item, width=self._cards_width)
+
+    def _wheel(self, e):
+        if self.mode.get() == "wards" and ui.inside(self.list_area, self.winfo_containing(e.x_root, e.y_root)):
+            self.canvas.yview_scroll(-e.delta // 120, "units")
+
+    # ---------- queue ----------
+    def toggle(self, n):
+        if n in self.order:
+            self.order.remove(n)
+        else:
+            self.order.append(n)
+        self._refresh_order()
+
+    def _refresh_order(self):
+        for n, card in self.cards.items():
+            card.set_order(self.order.index(n) + 1 if n in self.order else None)
+        self.update_summary()
+
+    def _set_all_runs(self):
+        """Give every ward the runs in the ALL RUNS box."""
+        try:
+            runs = max(1, int(self.all_runs.get()))
+        except ValueError:
+            runs = 10
+        self.all_runs.set(str(runs))
+        self._loading = True  # one panel refresh at the end, not one per card
+        for card in self.cards.values():
+            card.runs.set(str(runs))
+        self._loading = False
+        self.update_summary()
+
+    def _set_all_diff(self):
+        """Give every ward the difficulty just clicked. The button lights
+        briefly, then clears: cards can still be changed one by one."""
+        diff = self.all_diff.get()
+        if not diff:
+            return
+        self._loading = True
+        for card in self.cards.values():
+            card.diff.set(diff)
+        self._loading = False
+        self.update_summary()
+        if getattr(self, "_diff_job", None):
+            self.after_cancel(self._diff_job)
+        self._diff_job = self.after(300, lambda: self.all_diff.set(""))
+
+    def _clear(self):
+        self.order.clear()
+        self._refresh_order()
+
+    def save_names(self):
+        for n, card in self.cards.items():
+            self.info.setdefault(n, {})["name"] = card.name.get().strip()
+        wards.save_info(self.info)
+        self.update_summary()  # the queue panel shows the names too
+
+    def _story_runs(self):
+        try:
+            return max(0, int(self.story_runs.get()))
+        except ValueError:
+            return 0
+
+    def update_summary(self):
+        if not hasattr(self, "summary") or self._loading:
+            return
+        if self.mode.get() == "story":
+            text = ""  # the line under the title says it
+        else:
+            text = ""  # wards: the queue panel beside the list shows it all
+            self._refresh_queue_panel()
+        self.summary.configure(text=text)
+        self._refresh_subtitle()
+
+    def _refresh_subtitle(self):
+        """The line under the title: what the bot is doing, how the last run
+        ended, or what Start would do."""
+        if not hasattr(self, "subtitle"):
+            return
+        sep = "  ·  "
+        if self.running:
+            now = self.now_lbl.cget("text")
+            if now.startswith("Ward #"):
+                now = "Playing " + now
+            text = ("Paused" if self.paused else "Running") + sep + now
+            if self.total:
+                text += sep + f"{getattr(self, 'done', 0)} of {self.total} runs"
+        elif self.finish_text:
+            text = self.finish_text
+        elif self.mode.get() == "story":
+            n = self._story_runs()
+            text = (f"Ready{sep}Story: {BOOKS[self.book.get()]}, {self.story_diff.get().title()}{sep}"
+                    + (f"{n} quests" if n else "until it is caught up"))
+        elif not self.order:
+            text = "Ready" + sep + "click wards to queue them"
+        else:
+            total = sum(self.cards[n].runs_value() for n in self.order)
+            wards_text = f"{len(self.order)} ward{'' if len(self.order) == 1 else 's'} queued"
+            saved = sum(self._saved_done().values())
+            text = (f"Ready{sep}{wards_text}{sep}"
+                    + (f"{saved} of {total} runs done, Start continues" if saved else f"{total} quests"))
+        self.subtitle.configure(text=text)
+
+    # ---------- the queue panel (right of the ward list) ----------
+    QUEUE_WIDTH = 232
+
+    def _build_queue_panel(self, master):
+        panel = tk.Frame(master, bg=ui.PANEL, highlightthickness=1, highlightbackground=ui.BORDER,
+                         width=self.QUEUE_WIDTH)
+        panel.pack(side="right", fill="y", padx=(12, 0))
+        panel.pack_propagate(False)
+        self.queue_head = tk.Label(panel, text="QUEUE", bg=ui.PANEL, fg=ui.FAINT, font=ui.font(8, "bold"),
+                                   anchor="w")
+        self.queue_head.pack(fill="x", padx=12, pady=(10, 4))
+        foot = tk.Frame(panel, bg=ui.PANEL)
+        foot.pack(side="bottom", fill="x", padx=12, pady=(4, 10))
+        tk.Frame(panel, bg=ui.BORDER, height=1).pack(side="bottom", fill="x", padx=12)
+        self.queue_left = tk.Label(foot, bg=ui.PANEL, fg=ui.TEXT, font=ui.font(10, "bold"))
+        self.queue_left.pack(side="left")
+        self.queue_right = tk.Label(foot, bg=ui.PANEL, fg=ui.MUTED, font=ui.font(9))
+        self.queue_right.pack(side="right")
+        self.queue_rows = tk.Frame(panel, bg=ui.PANEL)
+        self.queue_rows.pack(fill="both", expand=True)
+        self._rows_height = 0
+        self.queue_rows.bind("<Configure>", self._queue_resized)
+
+    def _queue_resized(self, e):
+        """Rebuild for the new height once resizing pauses, not on every
+        pixel of a window drag."""
+        if e.height == self._rows_height or e.height <= 1:
+            return
+        jump = abs(e.height - self._rows_height) > self.BIG_RESIZE
+        self._rows_height = e.height
+        if getattr(self, "_resize_job", None):
+            self.after_cancel(self._resize_job)
+            self._resize_job = None
+        if jump:
+            self._refresh_queue_panel()  # maximize / restore: at once
+        else:
+            self._resize_job = self.after(120, self._refresh_queue_panel)
+
+    def _queue_items(self):
+        """[(ward, runs, diff, done)] for the queue on screen, the index of
+        the ward being played (or next up) or None, and whether it runs."""
+        running = bool(self.run_queue and self.proc and self.proc.poll() is None)
+        if running:
+            items = [(q["ward"], q["runs"], q["diff"], min(q["done"], q["runs"]), q.get("skipped", False))
+                     for q in self.run_queue]
+            return items, self.run_pos, True
+        saved = self._saved_done()
+        items = [(n, self.cards[n].runs_value(), self.cards[n].diff.get(), saved.get(n, 0), False)
+                 for n in self.order]
+        now = next((i for i, it in enumerate(items) if it[3] < it[1]), None) if saved else None
+        return items, now, False
+
+    def _short_name(self, ward):
+        name = self.info.get(ward, {}).get("name", "")
+        name = name[:-5] if name.endswith(" Ward") else name
+        text = f"#{ward} {name}".strip()
+        return text if len(text) <= 21 else text[:20].rstrip() + "\u2026"
+
+    def _refresh_queue_panel(self):
+        if not hasattr(self, "queue_rows"):
+            return
+        self._resize_job = None
+        items, now, running = self._queue_items()
+        total = sum(it[1] for it in items)
+        done = sum(it[3] for it in items)
+
+        state = ("PAUSED" if self.paused else "RUNNING") if running else ("SAVED PROGRESS" if done else "")
+        self.queue_head.configure(text="QUEUE" + (f"  \u00b7  {state}" if state else ""),
+                                  fg=ui.AMBER if running and self.paused else ui.FAINT)
+        if running or done:
+            self.queue_left.configure(text=f"{done} / {total} runs")
+            self.queue_right.configure(text=f"{total - done} left" if running else "Start continues")
+        elif items:
+            self.queue_left.configure(text=f"{total} quests")
+            self.queue_right.configure(text=f"{len(items)} ward{'' if len(items) == 1 else 's'}")
+        else:
+            self.queue_left.configure(text="")
+            self.queue_right.configure(text="")
+
+        # As many lines as fit, worked out from the row heights (measured
+        # once), so the rows are built only once.
+        lines = len(items)
+        if self._rows_height > 1:
+            while lines > 1 and self._lines_height(self._queue_layout(items, now, lines), now) > self._rows_height:
+                lines -= 1
+        key = (tuple(items), now, lines, tuple(self._short_name(it[0]) for it in items))
+        if key == getattr(self, "_queue_key", None):
+            return  # nothing on the panel would change (e.g. a resize)
+        self._queue_key = key
+        for w in self.queue_rows.winfo_children():
+            w.destroy()
+        if not items:
+            tk.Label(self.queue_rows, text="Click wards on the left\nto queue them.", bg=ui.PANEL, fg=ui.MUTED,
+                     font=ui.font(9), justify="left").pack(anchor="w", padx=12, pady=6)
+            return
+        self._queue_lines(items, now, lines)
+
+    def _row_heights(self):
+        """Pixel heights of a plain row, the highlighted row and a note line,
+        measured once by building one of each."""
+        if getattr(self, "_heights", None) is None:
+            heights = []
+            for build in (lambda: self._queue_row(1, 0, 10, "A", 0, False),
+                          lambda: self._queue_row(1, 0, 10, "A", 3, True),
+                          lambda: self._queue_note("x", ui.MUTED)):
+                for w in self.queue_rows.winfo_children():
+                    w.destroy()
+                build()
+                self.queue_rows.update_idletasks()
+                heights.append(sum(w.winfo_reqheight() + (12 if isinstance(w, tk.Label) else 0)
+                                   for w in self.queue_rows.winfo_children()))
+            for w in self.queue_rows.winfo_children():
+                w.destroy()
+            self._queue_key = None
+            self._heights = heights
+        return self._heights
+
+    def _lines_height(self, layout, now):
+        row, now_row, note = self._row_heights()
+        first, shown, hidden_after = layout
+        return (note * (bool(first) + bool(hidden_after))
+                + sum(now_row if i == now else row for i in range(first, first + len(shown))))
+
+    @staticmethod
+    def _queue_layout(items, now, lines):
+        """Which rows go in `lines` lines: (first shown, rows, rows left out after)."""
+        first = 0
+        if len(items) > lines and now:
+            # Keep the last finished ward in view too, when there is room.
+            first = now - 1 if lines >= 5 and now > 1 else now
+        room = lines - (1 if first else 0)
+        shown = items[first:] if len(items) - first <= room else items[first:first + room - 1]
+        return first, shown, len(items) - first - len(shown)
+
+    def _queue_lines(self, items, now, lines):
+        """Up to `lines` rows: the ward before the one being played onwards,
+        with "N wards done" / "N more wards" lines for what is left out."""
+        first, shown, hidden_after = self._queue_layout(items, now, lines)
+        if first:
+            self._queue_note(f"\u2713  {first} ward{'' if first == 1 else 's'} done", ui.GREEN)
+        for i, (ward, runs, diff, d, skipped) in enumerate(shown, start=first):
+            self._queue_row(i + 1, ward, runs, diff, d, i == now, skipped)
+        if hidden_after:
+            self._queue_note(f"\u2026  {hidden_after} more ward{'' if hidden_after == 1 else 's'}", ui.MUTED)
+
+    def _queue_note(self, text, colour):
+        tk.Label(self.queue_rows, text=text, bg=ui.PANEL, fg=colour, font=ui.font(9),
+                 anchor="w").pack(fill="x", padx=12, pady=(6, 6))
+
+    def _queue_row(self, pos, ward, runs, diff, done, is_now, skipped=False):
+        skipped = skipped and done < runs  # left out: no active incident
+        finished = done >= runs or skipped
+        bg = ui.CARD_ON if is_now else ui.PANEL
+        row = tk.Frame(self.queue_rows, bg=bg)
+        row.pack(fill="x")
+        inner = tk.Frame(row, bg=bg)
+        inner.pack(fill="x", padx=12, pady=6)
+        inner.grid_columnconfigure(1, weight=1)
+        mark, colour = ("\u2013", ui.AMBER) if skipped else ("\u2713", ui.GREEN) if finished else (str(pos), ui.ACCENT)
+        tk.Label(inner, text=mark, bg=bg, width=2, anchor="w",
+                 fg=colour, font=ui.font(10, "bold")).grid(row=0, column=0, sticky="nw")
+        tk.Label(inner, text=self._short_name(ward), bg=bg, fg=ui.FAINT if finished else ui.TEXT,
+                 font=ui.font(10, "bold"), anchor="w").grid(row=0, column=1, sticky="w")
+        sub = f"{diff}  \u00b7  {done} / {runs}" if done or is_now else f"{diff}  \u00b7  {runs} run{'' if runs == 1 else 's'}"
+        tk.Label(inner, text=sub, bg=bg, fg=ui.FAINT if finished else ui.MUTED, font=ui.font(9),
+                 anchor="w").grid(row=1, column=1, sticky="w")
+        right = "skipped" if skipped else "done" if finished else (f"{runs - done} left" if is_now or done else "")
+        tk.Label(inner, text=right, bg=bg, fg=ui.FAINT if finished else ui.MUTED,
+                 font=ui.font(9)).grid(row=0, column=2, sticky="ne")
+        if is_now and not finished:
+            bar = ui.ProgressBar(inner, bg, height=4)
+            bar.grid(row=2, column=1, columnspan=2, sticky="ew", pady=(4, 0))
+            bar.set(done / runs if runs else 0)
+        if not is_now:
+            tk.Frame(self.queue_rows, bg=ui.BORDER, height=1).pack(fill="x", padx=12)
+
+    def _ward_progress(self, ward, done):
+        """The bot reports it is on `ward` with `done` runs of it finished in
+        this session. Saved at once, so a stop, crash or power cut keeps it."""
+        for i, q in enumerate(self.run_queue):
+            if q["ward"] == ward and i >= self.run_pos:
+                self.run_pos = i
+                q["done"] = max(q["done"], q["base"] + done)
+                self._save_progress()
+                self.update_summary()
+                return
+
+    # ---------- progress, to continue after a stop ----------
+    def _load_progress(self):
+        try:
+            with open(paths.PROGRESS, encoding="utf-8") as f:
+                p = json.load(f)
+            return [int(n) for n in p["order"]], {int(k): int(v) for k, v in p["done"].items()}
+        except Exception:
+            return None
+
+    def _save_progress(self):
+        data = {"order": [q["ward"] for q in self.run_queue],
+                "done": {str(q["ward"]): q["done"] for q in self.run_queue}}
+        try:
+            paths.ensure_folder(paths.PROGRESS)
+            with open(paths.PROGRESS, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+        except OSError:
+            pass
+
+    def _clear_progress(self):
+        try:
+            os.remove(paths.PROGRESS)
+        except OSError:
+            pass
+
+    def _saved_done(self):
+        """{ward: runs done} saved for the queue as it is set up now (same
+        wards, same order), or {} when there is nothing to continue."""
+        saved = self._load_progress()
+        if not saved or saved[0] != self.order:
+            return {}
+        done = {n: min(saved[1].get(n, 0), self.cards[n].runs_value()) for n in self.order}
+        if not any(done.values()) or all(done[n] >= self.cards[n].runs_value() for n in self.order):
+            return {}
+        return done
+
+    def _ask_continue(self):
+        """{ward: runs done} to continue from, {} to start over, None to cancel."""
+        done = self._saved_done()
+        if not done:
+            return {}
+        total = sum(self.cards[n].runs_value() for n in self.order)
+        where = next(n for n in self.order if done[n] < self.cards[n].runs_value())
+        answer = messagebox.askyesnocancel(
+            TITLE, f"Last time this queue got to {sum(done.values())} of {total} runs "
+                   f"(ward #{where}: {done[where]} of {self.cards[where].runs_value()} done).\n\n"
+                   "Yes: continue from there\nNo: start the queue over\nCancel: do not start")
+        if answer is None:
+            return None
+        return done if answer else {}
+
+    def _mode_changed(self):
+        if self.mode.get() == "story":
+            self.wards_panel.pack_forget()
+            self.story_panel.pack(fill="x", anchor="n")
+        else:
+            self.story_panel.pack_forget()
+            self.wards_panel.pack(fill="both", expand=True)
+        self.update_summary()
+
+    # ---------- settings ----------
+    def _restore(self):
+        try:
+            with open(paths.SETTINGS, encoding="utf-8") as f:
+                s = json.load(f)
+        except Exception:
+            s = {}
+        self.mode.set(s.get("mode", "wards"))
+        self.story_runs.set(str(s.get("story_runs", 0)))
+        self.book.set(s.get("story_book", "tg") if s.get("story_book") in BOOKS else "tg")
+        diff = s.get("story_difficulty")
+        self.story_diff.set(diff if diff in ("normal", "hard", "hell") else "normal")
+        self.shutdown.set(s.get("shutdown", False))
+        self.delay.set(str(s.get("delay", 60)))
+        for n, r in s.get("wards", {}).items():
+            card = self.cards.get(int(n))
+            if card:
+                card.runs.set(str(r.get("runs", 10)))
+                card.diff.set(r.get("diff", "A"))
+        self.order = [n for n in s.get("order", []) if n in self.cards]
+        self._refresh_order()
+        self._mode_changed()
+
+    def _store(self):
+        data = {
+            "mode": self.mode.get(), "story_runs": self._story_runs(),
+            "story_book": self.book.get(), "story_difficulty": self.story_diff.get(),
+            "shutdown": self.shutdown.get(), "delay": self._delay(),
+            "order": self.order,
+            "wards": {str(n): {"runs": c.runs_value(), "diff": c.diff.get()} for n, c in self.cards.items()},
+        }
+        try:
+            paths.ensure_folder(paths.SETTINGS)
+            with open(paths.SETTINGS, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+        except OSError:
+            pass  # e.g. the exe sits in a folder you cannot write to: it still runs
+
+    def _delay(self):
+        try:
+            return max(10, int(self.delay.get()))
+        except ValueError:
+            return 60
+
+    # ---------- running the bot ----------
+    def _command(self, done=None):
+        """The bot's command line. done: {ward: runs already done} to continue
+        a ward queue; those runs are left out."""
+        # The same program runs the bot when given --bot: the .exe itself, or app.py.
+        launcher = [] if FROZEN else [os.path.join(paths.ROOT, "app.py")]
+        cmd = [sys.executable] + launcher + ["--bot", "--control"]
+        self.run_queue, self.run_pos, self.count_base = [], 0, 0
+        if self.mode.get() == "story":
+            cmd += ["--book", self.book.get(), "--story-difficulty", self.story_diff.get()]
+            self.total = self._story_runs()
+            if self.total:
+                cmd += ["--runs", str(self.total)]
+        else:
+            if not self.order:
+                raise ValueError("Click at least one ward to queue it.")
+            done = done or {}
+            self.run_queue = [{"ward": n, "runs": self.cards[n].runs_value(), "diff": self.cards[n].diff.get(),
+                               "base": done.get(n, 0), "done": done.get(n, 0)} for n in self.order]
+            todo = [q for q in self.run_queue if q["done"] < q["runs"]]
+            cmd += ["--wards"] + [f"{q['ward']}:{q['runs'] - q['done']}:{q['diff']}" for q in todo]
+            self.run_pos = self.run_queue.index(todo[0])
+            self.total = sum(q["runs"] for q in self.run_queue)
+            self.count_base = sum(q["done"] for q in self.run_queue)
+        if self.shutdown.get():
+            cmd += ["--shutdown", "--shutdown-delay", str(self._delay())]
+        return cmd
+
+    def _start(self):
+        try:
+            self.save_names()
+            done = self._ask_continue() if self.mode.get() == "wards" else {}
+            if done is None:
+                return  # cancelled
+            cmd = self._command(done)
+        except ValueError as e:
+            messagebox.showwarning(TITLE, str(e))
+            return
+        self._store()
+        if self.run_queue:
+            self._save_progress()  # starting over clears the old counts
+        self._clear_log()
+        if self.shutdown_pending:
+            # A shutdown from the last run is counting down: you are here and
+            # starting again, so it must not turn the PC off mid-run.
+            self._cancel_shutdown()
+        self._write("> bot " + " ".join(cmd[cmd.index("--control") + 1:]) + "\n")
+        self.stop_reason = None
+        self.finish_text = ""
+        self.running, self.bot_started = True, False
+        self.run_shutdown, self.run_delay = self.shutdown.get(), self._delay()
+        self.proc = subprocess.Popen(cmd, cwd=paths.ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     text=True, encoding="utf-8", errors="replace",
+                                     stdin=subprocess.PIPE, creationflags=NO_WINDOW)
+        threading.Thread(target=self._reader, args=(self.proc,), daemon=True).start()
+        self.update_summary()
+        self.start_btn.set_enabled(False)
+        self.stop_btn.set_enabled(True)
+        self._show_paused(False)
+        self.pause_btn.set_enabled(True)
+        self.pill.set("running")
+        self.now_lbl.configure(text="Starting\u2026")
+        self._set_count(self.count_base)
+        if self.count_base:
+            self._write(f"Continuing: {self.count_base} of {self.total} runs were already done.\n")
+
+    def _reader(self, proc):
+        for line in proc.stdout:
+            self.lines.put(line)
+        proc.wait()
+        self.lines.put(("ended", proc))  # which bot ended: an old one must not end a new run
+
+    PAUSE_TEXT, RESUME_TEXT = "❚❚  PAUSE", "▶  RESUME"
+
+    def _pause(self):
+        """Pause or resume the running bot. It keeps its place in the queue,
+        and the button changes when the bot confirms (F8 works too)."""
+        if not (self.proc and self.proc.poll() is None):
+            return
+        try:
+            self.proc.stdin.write("resume\n" if self.paused else "pause\n")
+            self.proc.stdin.flush()
+        except OSError:
+            pass
+
+    def _show_paused(self, paused):
+        self.paused = paused
+        self.pause_btn.configure(text=self.RESUME_TEXT if paused else self.PAUSE_TEXT)
+        self.update_summary()  # the queue panel says PAUSED / RUNNING
+
+    STOP_TEXT, CANCEL_SHUTDOWN_TEXT = "■  STOP", "✕  KEEP PC ON"
+
+    def _stop(self):
+        if self.running:
+            self.stop_reason = "quit"
+            self._kill_bot()  # same as quitting: never shuts the PC down
+            # If the bot's output never closes (it could not be ended), do
+            # not leave the window stuck on RUNNING.
+            proc = self.proc
+            self.after(5000, lambda: self.running and self.proc is proc and self._finished())
+        elif self.shutdown_pending:
+            self._cancel_shutdown()
+
+    def _set_shutdown_pending(self, pending):
+        """While a shutdown counts down, the Stop button cancels it."""
+        self.shutdown_pending = pending
+        if pending and not self.running:
+            self.stop_btn.configure(text=self.CANCEL_SHUTDOWN_TEXT)
+            self.stop_btn.set_enabled(True)
+        else:
+            self.stop_btn.configure(text=self.STOP_TEXT)
+            self.stop_btn.set_enabled(self.running)
+
+    def _cancel_shutdown(self):
+        if cancel_shutdown():
+            self._write("Shutdown cancelled.\n")
+        else:
+            self._write("No shutdown to cancel (it may have been cancelled already).\n")
+        self._set_shutdown_pending(False)
+
+    def _kill_bot(self):
+        """End the bot and its child processes. The one-file .exe runs as a
+        small launcher plus the real program; ending only the launcher would
+        leave the bot playing."""
+        try:
+            run_hidden(["taskkill", "/F", "/T", "/PID", str(self.proc.pid)], timeout=10)
+        except Exception:
+            pass
+        if self.proc.poll() is None:
+            self.proc.kill()
+
+    def _pump(self):
+        try:
+            while True:
+                item = self.lines.get_nowait()
+                if isinstance(item, tuple):  # ("ended", proc)
+                    if item[1] is self.proc and self.running:
+                        self._finished()
+                else:
+                    self._write(item)
+                    self._track(item)
+        except queue.Empty:
+            pass
+        except Exception as e:
+            # One bad line must not stop the window from following the bot
+            # (and from noticing when it ends).
+            try:
+                self._write(f"(could not show a log line: {e})\n")
+            except Exception:
+                pass
+        finally:
+            self.after(150, self._pump)
+
+    def _finished(self):
+        if not self.running:
+            return
+        self.running = False
+        self.start_btn.set_enabled(True)
+        self._show_paused(False)
+        self.pause_btn.set_enabled(False)
+        reason = self.stop_reason
+        if reason is None:
+            # The bot ended without saying why (and not through Stop): it was
+            # killed or crashed too hard to report it. It could not notify or
+            # shut down by itself, so the app does.
+            reason = "crash"
+            code = self.proc.returncode if self.proc else None
+            self._write(f"The bot ended unexpectedly (exit code {code}).\n")
+            self._after_crash(f"The bot process ended unexpectedly (exit code {code}).")
+        state, text = {
+            "runs": ("finished", "Finished: every quest in the queue is done"),
+            "story_done": ("finished", "Finished: the story is caught up"),
+            "stuck": ("error", "Stopped: stuck on a screen it does not know"),
+            "error": ("error", "Stopped: the emulator stopped answering"),
+            "stop_rule": ("error", "Stopped: a stop rule was hit"),
+            "no_wards": ("error", "Stopped: none of the queued wards has an active incident"),
+            "setup_error": ("error", "Could not start: is BlueStacks open? (see the log)"),
+            "crash": ("error", "Stopped: the bot hit an error (see the log)"),
+        }.get(reason, ("idle", "Stopped"))
+        self.pill.set(state)
+        self.now_lbl.configure(text=text)
+        self.finish_text = "" if reason == "quit" else text  # you stopped it: back to "Ready"
+        self._write("-- bot stopped --\n")
+        if reason == "runs" and self.run_queue:
+            self._clear_progress()  # the whole ward queue is done: nothing to continue
+        elif self.run_queue and any(q["done"] for q in self.run_queue):
+            self._write("Progress is saved: Start continues from here.\n")
+        self._set_shutdown_pending(self.shutdown_pending)  # Stop turns into Cancel shutdown
+        self.update_summary()  # back to the queue as set up
+
+    def _after_crash(self, detail):
+        """Notify, and shut down if this run asked for it. Only after the bot
+        got going: a failure at start-up happens while you are at the PC."""
+        delay = self.run_delay if self.run_shutdown and self.bot_started else None
+        if delay is not None:
+            # Started here, at once: the notification below can take seconds,
+            # and closing the window meanwhile must not lose the shutdown.
+            if shutdown_pc(delay):
+                self._write(f"Shutting the PC down in {delay} seconds.\n")
+                self.shutdown_pending = True
+            else:
+                delay = None
+        threading.Thread(target=notify_stop, args=("crash", detail, delay), daemon=True).start()
+
+    def _set_count(self, done):
+        self.done = done
+        if self.total:
+            self.count_lbl.configure(text=f"{done} / {self.total} quests")
+            self.bar.set(done / self.total)
+        else:
+            self.count_lbl.configure(text=f"{done} quests")
+            self.bar.set(0)
+
+    def _track(self, line):
+        """Update the progress panel from the bot's log lines."""
+        msg = re.sub(r"^\[\d\d:\d\d:\d\d\] ", "", line.strip())
+        m = re.match(r"(Ward #\d+.*?) \((\w)\): starting run (\d+)/(\d+)", msg)
+        progress = re.match(r"Ward #(\d+).*?: (\d+)/\d+ runs done", msg)
+        nxt = re.match(r"Next: Ward #(\d+)", msg)
+        if m:
+            ward, run = int(re.search(r"#(\d+)", m.group(1)).group(1)), int(m.group(3))
+            self._ward_progress(ward, run - 1)
+            # The bot counts only this session's runs; show them for the whole ward.
+            q = self.run_queue[self.run_pos] if self.run_queue else None
+            run, of = (q["base"] + run, q["runs"]) if q and q["ward"] == ward else (run, m.group(4))
+            self.now_lbl.configure(text=f"{m.group(1)}  \u00b7  {m.group(2)}  \u00b7  run {run} of {of}")
+        elif progress:
+            self._ward_progress(int(progress.group(1)), int(progress.group(2)))
+        elif nxt:
+            self._ward_progress(int(nxt.group(1)), 0)
+        elif msg.startswith("Playing "):
+            self.now_lbl.configure(text=msg)
+        elif msg.startswith("Quests cleared this session:"):
+            self._set_count(self.count_base + int(msg.split(":")[1]))
+        elif msg.startswith("Paused"):
+            self.pill.set("paused")
+            self._show_paused(True)
+        elif msg.startswith("Resumed"):
+            self.pill.set("running")
+            self._show_paused(False)
+        elif msg.startswith("Stopped ("):
+            self.stop_reason = msg[len("Stopped ("):].rstrip(").")
+        elif msg.startswith("Running. F8"):
+            self.bot_started = True  # past set-up: an error from now on is mid-run
+        elif msg.startswith("Shutting the PC down in"):
+            self._set_shutdown_pending(True)
+        elif msg.startswith("Pause/Resume is not available"):
+            self.pause_btn.set_enabled(False)
+        elif re.match(r"Ward #(\d+) is not in the Incident list", msg):
+            ward = int(re.match(r"Ward #(\d+)", msg).group(1))
+            for q in self.run_queue:
+                if q["ward"] == ward:
+                    q["skipped"] = True
+            self.update_summary()
+        elif re.search(r"\(score [\d.]+\)$", msg):
+            action = msg.rsplit(" (score", 1)[0].replace("_", " ")
+            self.last_lbl.configure(text=f"Last action: {action}")
+            if self.mode.get() == "story" and self.now_lbl.cget("text").startswith("Starting"):
+                self.now_lbl.configure(text=f"Story  ·  {BOOKS[self.book.get()]}  ·  "
+                                            f"{self.story_diff.get().title()}")
+        self._refresh_subtitle()
+
+    def _clear_log(self):
+        self.history.clear()
+        self.log.configure(state="normal")
+        self.log.delete("1.0", "end")
+        self.log.configure(state="disabled")
+
+    # Bot lines that are taps or set-up chatter: shown only with "Show taps".
+    DETAIL = re.compile(r"\(score [\d.]+\)$|^Quests cleared this session|^Actions:|^Taps go through"
+                        r"|^ADB taps are blocked|^Turn on BlueStacks|^Running\. F8|^> bot")
+
+    def _write(self, text):
+        self.history.append(text)
+        self._show(text)
+
+    def _show(self, text):
+        m = re.match(r"(\[\d\d:\d\d:\d\d\] )(.*)", text, re.S)
+        stamp, msg = (m.group(1), m.group(2)) if m else ("", text)
+        if not self.show_taps.get() and self.DETAIL.search(msg.strip()):
+            return
+        self.log.configure(state="normal")
+        if stamp:
+            self.log.insert("end", stamp, "time")
+        self.log.insert("end", msg, self._tag(msg))
+        self.log.see("end")
+        self.log.configure(state="disabled")
+
+    def _redraw_log(self):
+        self.log.configure(state="normal")
+        self.log.delete("1.0", "end")
+        self.log.configure(state="disabled")
+        for text in self.history:
+            self._show(text)
+
+    @staticmethod
+    def _tag(msg):
+        if msg.startswith("> "):
+            return "cmd"
+        if re.search(r"failed|Stopping|Stuck|unexpectedly|not in the Incident|will not select|Traceback|Error", msg):
+            return "err"
+        if re.search(r"cleared|runs done|Run \d+(/\d+)? done|finished all|is done|caught up", msg):
+            return "ok"
+        if re.search(r"Ward #|Next:|Ward queue|^Playing |^Story:|open_ward|leave_ward", msg):
+            return "ward"
+        if re.search(r"\(score [\d.]+\)", msg):
+            return "act"
+        return "msg"
+
+    # ---------- updates ----------
+    def _start_updates(self):
+        """Report how the last update went, then check for a new version
+        quietly 20 s after start and every few hours."""
+        message = updater.finish(self.updater.exe, __version__)
+        if message:
+            self._write(message + "\n")
+        if self.updater.supported:
+            self.after(updater.FIRST_CHECK_MS, self._check_updates)
+            self.after(250, self._poll_updates)
+
+    def _check_updates(self):
+        self.updater.check(quiet=True)
+        self.after(updater.CHECK_EVERY_MS, self._check_updates)
+
+    def _poll_updates(self):
+        try:
+            if self.updater.poll():
+                self._show_update()
+        finally:
+            self.after(250, self._poll_updates)
+
+    def _show_update(self):
+        u = self.updater
+        version = u.release["version"] if u.release else ""
+        text, enabled, colour = {
+            "available": (f"↑  UPDATE TO v{version}", True, ui.GREEN),
+            "downloading": (f"DOWNLOADING  {int(u.progress * 100)}%", False, ui.TEXT),
+            "verifying": ("CHECKING UPDATE…", False, ui.TEXT),
+            "ready": ("↻  RESTART TO UPDATE", True, ui.GREEN),
+            "failed": ("UPDATE FAILED · RETRY", True, ui.ACCENT),
+        }.get(u.state, (None, False, ui.TEXT))
+        if u.state in ("available", "failed", "ready") and getattr(self, "_update_said", None) != (u.state, version):
+            self._update_said = (u.state, version)
+            self._write({"available": f"Version {version} is available: click Update to install it.\n",
+                         "ready": f"Version {version} is ready: click Restart to update.\n",
+                         "failed": f"Update: {u.error}\n"}[u.state])
+        if text is None:
+            if self._update_shown:
+                self.update_btn.pack_forget()
+                self._update_shown = False
+            return
+        self.update_btn.configure(text=text)
+        self.update_btn.fg = colour
+        self.update_btn.set_enabled(enabled)
+        if not self._update_shown:
+            self.update_btn.pack(side="right", padx=(0, 12))
+            self._update_shown = True
+
+    def _update_clicked(self):
+        u = self.updater
+        if u.state == "ready":
+            if self.running:
+                messagebox.showinfo(TITLE, "Stop the bot first: the update restarts the app.")
+                return
+            if u.apply():
+                self.save_names()
+                self._store()
+                self.destroy()  # the helper swaps the exe once the app has closed
+            return
+        if u.state == "failed" and not u.release:
+            u.check()
+        else:
+            u.install()
+        self._show_update()
+
+    def _close(self):
+        self.updater.close()
+        if self.proc and self.proc.poll() is None:
+            if not messagebox.askyesno(TITLE, "The bot is running. Stop it and close?"):
+                return
+            self.stop_reason = "quit"  # you stopped it: never a crash, never a shutdown
+            self._kill_bot()
+        self.save_names()
+        self._store()
+        self.destroy()
+
+
+def run_bot(argv):
+    """Bot mode of the .exe: output goes back to the app through the pipe,
+    and Pause / Resume come in through stdin. In the windowed .exe Python
+    starts without these streams, so they are rebuilt from the handles the
+    app passed. Nothing here may stop the bot from starting."""
+    import ctypes
+    import msvcrt
+
+    def from_handle(number, mode, flags):
+        get = ctypes.windll.kernel32.GetStdHandle
+        get.restype = ctypes.c_void_p
+        handle = get(number)
+        if not handle or handle == ctypes.c_void_p(-1).value:
+            return None
+        try:
+            return open(msvcrt.open_osfhandle(handle, flags), mode, encoding="utf-8",
+                        **({"buffering": 1} if mode == "w" else {}))
+        except OSError:
+            return None
+
+    if sys.stdout is None:
+        sys.stdout = sys.stderr = from_handle(-11, "w", 0)
+    else:
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
+        except (AttributeError, ValueError):
+            pass
+    if sys.stdin is None:
+        sys.stdin = from_handle(-10, "r", os.O_RDONLY)
+        if sys.stdin is None and "--control" in argv:
+            print("Pause/Resume is not available in this window; F8 still works.", flush=True)
+    from . import bot
+    bot.main(argv)
+
+
+def main(argv):
+    if argv and argv[0] == "--bot":
+        run_bot(argv[1:])
+    elif argv and argv[0] == "--self-test":
+        from . import selftest
+        selftest.main(argv[1] if len(argv) > 1 else "self-test.json")
+    else:
+        App().mainloop()

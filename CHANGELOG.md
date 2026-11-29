@@ -1,0 +1,32 @@
+# Changelog
+
+What changes for people using the bot. Versions follow
+[semantic versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-11-29
+
+First public release.
+
+- Plays the main story in the book and on the difficulty you choose, from the
+  first stage that is not cleared to the end of the book.
+- Plays a queue of Territory wards, each with its own number of runs and
+  difficulty, moving between wards through Territory → Incident.
+- Download one file: `TokyoGhoulBot.exe` carries its rules and images and
+  works on its own. Your settings, progress and ward names are kept in a
+  `data` folder next to it.
+- Updates itself: when a new version is out, an **Update** button appears.
+  Each update is signed, checked and tested before it replaces the exe, and
+  the old version comes back if anything goes wrong.
+- **Pause** / **Resume** keeps your place in the queue, and runs done are
+  saved, so **Start** can continue after a Stop, a crash or closing the app.
+- A **Queue** panel shows the wards in order, the one being played with its
+  runs left, and the total.
+- **All runs** and **All difficulty** set every ward at once.
+- A silent Windows notification when the bot stops by itself or because of an
+  error, and an option to shut the PC down then. While the shutdown counts
+  down, **Keep PC on** cancels it.
+- Stops instead of looping when a screen is unknown for 10 minutes or the same
+  button is tapped 25 times without the game moving on, and saves that screen
+  in `unknown/`.
