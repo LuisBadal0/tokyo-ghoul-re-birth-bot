@@ -1,6 +1,6 @@
 # Pins; requirements.lock adds every dependency with hashes:
 #   pip install --require-hashes -r requirements.lock
-opencv-python==5.0.0.93
+opencv-python==5.1.0.95
 numpy==2.4.6
 pywin32==312
 keyboard==0.13.5
