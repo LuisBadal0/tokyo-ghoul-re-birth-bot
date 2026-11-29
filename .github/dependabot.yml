@@ -11,9 +11,10 @@ updates:
       actions:
         patterns: ["*"]
 
-  # Python packages: requirements.txt holds the pins. After a bump, regenerate
-  # requirements.lock (see AGENTS.md) in the same pull request: CI installs
-  # from the hash-locked file.
+  # Python packages: requirements.txt holds the pins. Dependabot bumps only that
+  # file, but CI installs from the hash-locked requirements.lock, so its pull
+  # requests fail tests/test_dependency_pins.py until the lock is regenerated on
+  # their branch (command in AGENTS.md).
   - package-ecosystem: pip
     directory: /
     schedule:

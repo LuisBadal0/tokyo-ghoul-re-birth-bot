@@ -62,6 +62,9 @@ and ward pictures, which `build.bat` packs into the single-file
 
 `requirements.txt` holds the pins; after changing it, regenerate the lock with
 `uv pip compile requirements.txt --generate-hashes --python-version 3.13 --python-platform windows --no-header -o requirements.lock`.
+`tests/test_dependency_pins.py` fails while the two files disagree, which is how
+a Dependabot pull request (it bumps `requirements.txt` only) shows up: regenerate
+the lock on its branch, then check the new versions as the `verify` skill says.
 
 ## Version files
 
