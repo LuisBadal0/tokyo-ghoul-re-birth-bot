@@ -1,55 +1,100 @@
-# Project workflow
+# Agent instructions
 
-The global workflow rules apply (branches, commits, pull requests, batched
-releases). This file adds what is specific to this project.
+## Workflow
 
-## Set up, run, test, build
+- Never commit to `main`. Branch from `main` as `feature/`, `fix/`, `chore/` or
+  `docs/` plus a lowercase, hyphenated name. Keep one focused change per branch.
+- Open a pull request using the template (Changes, Checks, Version). Merge only
+  when the owner asks; merges are squash merges.
+- Releases are batched. A PR that changes what users get adds a bullet under
+  **Unreleased** in `CHANGELOG.md` and keeps the version.
+- Release only when the owner asks: a release PR on `chore/release-x.y.z`,
+  titled `Release x.y.z (vx.y.z)`, bumps every file in `.github/version-files`
+  and renames **Unreleased** to `[x.y.z] - YYYY-MM-DD`, with a new, empty
+  **Unreleased** above it. Merging it builds and self-tests the exe; the owner
+  then approves the `release` environment run, which signs `update.json` and
+  publishes the release with that section as its notes.
+- Never commit secrets, account data or build output.
 
-- Install: `python -m pip install --require-hashes -r requirements.lock`
-  (Python 3.13). `requirements.txt` holds the pins; regenerate the lock after
-  changing it with
-  `uv pip compile requirements.txt --generate-hashes --python-version 3.13 --python-platform windows --no-header -o requirements.lock`.
-- Run the app: `python app.py`. Run the bot from the command line:
-  `python bot.py --help`. `python bot.py --test` only reports what it sees.
-- Tests: `python -m unittest discover -s tests -t . -v`. They are offline:
-  never tap the game or talk to BlueStacks in a test.
-- Build: `build.bat` makes `TokyoGhoulBot.exe` with the rules and images
-  packed inside it. Check a build with
-  `TokyoGhoulBot.exe --self-test report.json` (exit code 0 and `"ok": true`).
-- CI (`.github/workflows/build.yml`) runs the tests, builds and self-tests the
-  exe on every pull request. On `main`, the `decide` job checks whether the
-  version has a release yet; if not, the `release` job waits for the owner to
-  approve it (GitHub environment `release`), then signs and publishes.
-- `main` is protected: changes go through a pull request whose `build` check
-  passes (admins included); no force-push or deletion. Actions must be pinned
-  to a full commit SHA, releases are immutable once published, and Dependabot
-  security updates are on.
+## Verification
 
-## Versions and releases
+- Before saying a change is done, use the `verify` skill
+  (`.claude/skills/verify/SKILL.md`): run the fast checks, then run the project
+  and use the change as a user would. Report what you ran and what it showed in
+  the PR's **Checks** section, including what was not verified.
+- Never say a check passed without running it in this session and showing
+  its output.
+- For a bug, first reproduce it with a test that fails, then fix it and show
+  the same test passing.
+- Prefer tests that use the feature end to end. For code with clear rules
+  (parsing, encoding, money, migrations), add property tests.
+- Never skip a failing or flaky test, add sleeps, or retry until it passes. If
+  you cannot find the cause, say so.
+- A change never edits its own checks: do not change tests, CI, hooks or
+  `REVIEW.md` to make it pass. Changes to them get their own PR.
+- After three failed rounds of fixing the same problem, stop and ask the owner.
+- Reviews follow `REVIEW.md`.
+- Hooks in `.claude/settings.json` install dependencies when a session starts
+  (`.claude/hooks/setup.sh`), format each edited file (`format.sh`) and run the
+  fast checks before Claude stops (`run-checks.sh`). Reading secrets and
+  force-pushing are denied there.
 
-- The version lives in `tgbot/__init__.py` and `packaging/version_info.txt`;
-  `tests/test_version.py` checks they match and that `CHANGELOG.md` has a dated
-  section for it.
-- A release publishes `TokyoGhoulBot-<version>-Windows-x64.exe`,
-  `SHA256SUMS.txt`, and `update.json` with its signature `update.json.sig`.
-  The app's updater (`tgbot/updater.py`) only installs an update whose
-  manifest verifies against the public key built into it.
-- The signing key's public half is `packaging/update-signing-key.pub` and the
-  same text is `PUBLIC_KEY` in `tgbot/updater.py` (a test checks they match).
-  The private half is the `UPDATE_SIGNING_KEY` secret of the `release`
-  environment (not a repository secret), so only an approved release run from
-  `main` can read it; never commit it. Without it, CI refuses to publish.
-- The updater checks the downloaded exe's signed SHA-256 when downloading, and
-  its swap helper checks it again with `certutil` right before replacing the
-  exe; keep both checks when changing either.
+## Project
 
-## Rules for this project
+A Windows app that plays the mobile game Tokyo Ghoul: re Birth in BlueStacks:
+it takes screenshots over ADB, matches button images (OpenCV) against rules,
+and taps. `tgbot/app.py` is the Tkinter window; it runs the bot
+(`tgbot/bot.py`) as a child process of the same program and follows its log.
+`tgbot/wards.py` and `tgbot/story.py` play the two modes, `tgbot/device.py`
+talks to BlueStacks, `tgbot/updater.py` installs signed updates and
+`tgbot/selftest.py` checks a built exe. `data/` holds the rules, button images
+and ward pictures, which `build.bat` packs into the single-file
+`TokyoGhoulBot.exe` (PyInstaller).
 
+## Commands
+
+| Task  | Command |
+|-------|---------|
+| Setup | `python -m pip install --require-hashes -r requirements.lock` (Python 3.13) |
+| Run   | `python app.py` (the window), `python bot.py --test` (what the bot sees, no taps) |
+| Test  | `python -m unittest discover -s tests -t . -v` |
+| Build | `build.bat`, then `TokyoGhoulBot.exe --self-test report.json` (exit 0 and `"ok": true`) |
+
+`requirements.txt` holds the pins; after changing it, regenerate the lock with
+`uv pip compile requirements.txt --generate-hashes --python-version 3.13 --python-platform windows --no-header -o requirements.lock`.
+
+## Version files
+
+- `tgbot/__init__.py` (`__version__`)
+- `packaging/version_info.txt` (the exe's Windows version info)
+
+`tests/test_version.py` checks they match, that the updater accepts the
+version's format, and that `CHANGELOG.md` has a dated section for it.
+
+## Project rules
+
+- Tests are offline: never tap the game, talk to BlueStacks or reach the
+  update server in a test. Use fakes, such as the throwaway signing key in
+  `tests/test_updater.py`.
+- `unknown/` holds screenshots of the person's game, which can show their
+  player name: never commit them or put them in an issue or pull request.
 - Data the app ships (rules, images, ward names) is under `data/` and is packed
   into the exe. Files the person changes (`data/app_settings.json`,
   `data/progress.json`, renamed wards) are written next to the exe and are
   never committed; `.gitignore` lists them.
-- `unknown/` holds screenshots of the person's game: never commit them or put
-  them in an issue or pull request.
 - After changing `tgbot/app.py`, `tgbot/ui.py` or anything the exe packs,
-  rebuild with `build.bat` before saying a change is done.
+  rebuild with `build.bat` and run the self-test before saying a change is done.
+- Updates: a release publishes `TokyoGhoulBot-<version>-Windows-x64.exe`,
+  `SHA256SUMS.txt`, and `update.json` with its signature `update.json.sig`.
+  The updater installs an update only when the manifest verifies against
+  `PUBLIC_KEY` in `tgbot/updater.py` (the same key as
+  `packaging/update-signing-key.pub`; a test checks they match), the download
+  matches the signed SHA-256, the new exe passes `--self-test`, and the swap
+  helper finds the same SHA-256 right before replacing the exe. Keep every one
+  of these checks when changing the updater.
+- The private signing key is the `UPDATE_SIGNING_KEY` secret of the `release`
+  environment (required reviewer: the owner; `main` only). Never commit it,
+  print it or move it to a repository secret. Without it, CI refuses to publish.
+- `main` is protected: pull requests only, squash merges, the required checks
+  must pass, no force-push or deletion. Actions must be pinned to a full commit
+  SHA, and releases are immutable once published.

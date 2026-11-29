@@ -1,13 +1,23 @@
 # Changelog
 
-What changes for people using the bot. Versions follow
-[semantic versioning](https://semver.org/).
+What changes for people using this project, newest first. Each release on
+GitHub uses its section from this file as its release notes.
+
+Add a bullet under **Unreleased** in every pull request that changes what users
+get, under **Added**, **Changed**, **Fixed** or **Removed**. Releases are
+batched: a release pull request bumps the version, renames **Unreleased** to
+that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
+
+### Changed
 
 - Updates are checked once more right before they replace the exe: if the
   downloaded file changed after it was checked, the update is not installed
   and the bot stays on its current version.
+
+### Fixed
+
 - If an update cannot even be started, the app says so and offers to retry,
   instead of the Restart button doing nothing.
 - In the rare case an update leaves no exe in place, a note next to it says
