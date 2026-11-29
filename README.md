@@ -169,7 +169,12 @@ templates that must be absent / present), `cooldown` seconds, `threshold`
 (0-1), `stop: true` to end the run. Coordinates are in game pixels
 (1080x1920).
 
-## Running from source and building
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) to set up, test and release.
+Report security problems privately as described in [SECURITY.md](SECURITY.md).
+
+### Running from source and building
 
 ```powershell
 python -m pip install --require-hashes -r requirements.lock   # Python 3.13
@@ -183,11 +188,12 @@ TokyoGhoulBot.exe --self-test report.json                     # checks a build
 changing a `.py` file or anything under `data/`, rebuild. Run from source,
 the app reads and writes the project's own `data/` folder.
 
-Releases are made by CI: merging a pull request to `main` whose version has
-no release yet builds the exe, self-tests it, signs the update manifest and
-publishes the release. See `AGENTS.md` and `CHANGELOG.md`.
+Releases are made by CI from a release pull request: once it merges, CI builds
+and self-tests the exe, and after the maintainer approves the release run it
+signs the update manifest and publishes the release. See
+[CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
-## Files
+### Files
 
 ```
 app.py                opens the app:      python app.py
@@ -222,7 +228,7 @@ Next to the exe, the app makes `data/` for your files (`app_settings.json`,
 `progress.json`, renamed wards) and `unknown/` for screens it did not
 recognise. Neither is part of the source.
 
-### What the app's activity log shows
+#### What the app's activity log shows
 
 The bot's taps are hidden unless **Show taps** is on. You see what is being
 played and the runs done, for example:
@@ -233,3 +239,8 @@ Ward #14 Purple Kagune Ward: 3/30 runs done · 3/80 in total
 Playing Tokyo Ghoul:re · Normal · chapter 1 · episode #041
 Run 1/5 done · Tokyo Ghoul:re · Normal · chapter 1 · episode #041
 ```
+
+## License
+
+[MIT](LICENSE). This project is not affiliated with the makers of Tokyo Ghoul: re Birth;
+the button images under `data/` are captured from the game to recognise its screens.

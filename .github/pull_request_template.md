@@ -1,13 +1,21 @@
 ## Changes
 
-- 
+<!-- What is different for the user, as short bullets. -->
+-
 
 ## Checks
 
-<!-- What was run and what it showed. Say plainly what was not tested. -->
-
-- 
+<!-- What you ran and what it showed. Say plainly what was not tested. -->
+-
 
 ## Version
 
-No version change
+No version change.
+
+<!--
+If this changes what users get, add a bullet under "Unreleased" in CHANGELOG.md
+and keep the version: releases are batched.
+Only a release PR (chore/release-x.y.z, "Release x.y.z (vx.y.z)") bumps the version,
+renames "Unreleased" to "[x.y.z] - YYYY-MM-DD" and adds a new empty "Unreleased"
+above it. That section becomes the GitHub release notes when it merges.
+-->
