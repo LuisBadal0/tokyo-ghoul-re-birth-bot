@@ -36,6 +36,9 @@ def checks():
         raise RuntimeError("ward pictures or names are missing")
     if not os.path.exists(paths.ICON):
         raise RuntimeError("the icon is missing")
+    from . import release_notes
+    if not release_notes.for_version(__version__):
+        raise RuntimeError(f"CHANGELOG.md with notes for {__version__} is missing")
     updater.verify_signature  # noqa: B018  (the update code imports)
     from cryptography.hazmat.primitives import serialization
     serialization.load_pem_public_key(updater.PUBLIC_KEY)

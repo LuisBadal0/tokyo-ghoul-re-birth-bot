@@ -24,6 +24,7 @@ RULES = os.path.join(DATA, "rules.json")          # screens every mode shares
 MODES = os.path.join(DATA, "modes")               # one <mode>.json per --mode
 TEMPLATES = os.path.join(DATA, "templates")       # button images, in subfolders
 ICON = os.path.join(DATA, "icon.ico")             # window and exe icon
+CHANGELOG = os.path.join(BUNDLE, "CHANGELOG.md")  # release notes, for "What's new"
 
 WARDS = os.path.join(DATA, "wards")
 WARD_INFO = os.path.join(WARDS, "wards.json")     # ward names and rewards shipped with the app
