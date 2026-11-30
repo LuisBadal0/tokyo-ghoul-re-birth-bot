@@ -10,6 +10,13 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- Turning **Shut down the PC when it stops** on or off while the bot is
+  running now takes effect, and so does a new delay: the choice used to be
+  fixed at Start, so the PC stayed on when the option was turned on after
+  pressing Start.
+
 ## [1.3.1] - 2026-11-30
 
 ### Fixed
