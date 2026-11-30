@@ -97,6 +97,7 @@ class Button(tk.Label):
         "primary": (ACCENT, ACCENT_HOVER, "#ffffff"),
         "ghost": (CARD, CARD_HOVER, TEXT),
         "subtle": (PANEL, CARD, MUTED),
+        "success": (GREEN, "#52dca0", BG),
     }
 
     def __init__(self, master, text, command, kind="primary", size=10, **kw):
@@ -226,10 +227,12 @@ class ProgressBar(tk.Canvas):
     def __init__(self, master, bg, height=6):
         super().__init__(master, height=height, bg=bg, highlightthickness=0)
         self.fraction = 0.0
+        self.colour = ACCENT
         self.bind("<Configure>", lambda e: self.draw())
 
-    def set(self, fraction):
+    def set(self, fraction, colour=None):
         self.fraction = max(0.0, min(1.0, fraction))
+        self.colour = colour or self.colour
         self.draw()
 
     def draw(self):
@@ -237,7 +240,7 @@ class ProgressBar(tk.Canvas):
         self.delete("all")
         self.create_rectangle(0, 0, w, h, fill=BORDER, outline="")
         if self.fraction > 0:
-            self.create_rectangle(0, 0, max(h, w * self.fraction), h, fill=ACCENT, outline="")
+            self.create_rectangle(0, 0, max(h, w * self.fraction), h, fill=self.colour, outline="")
 
 
 class Tile(tk.Canvas):
@@ -256,25 +259,167 @@ class Tile(tk.Canvas):
         self.create_text(s / 2, s / 2 - 2, text="喰", fill="#ffffff", font=("Yu Gothic UI", 20, "bold"))
 
 
-class StatusCard(tk.Frame):
-    """Status in the header: a small card with a coloured edge, a STATUS
-    label and the state (IDLE / RUNNING / PAUSED / FINISHED / ERROR)."""
+class StatusLine(tk.Frame):
+    """The line under the title: a coloured dot, a bold word and a few words
+    after it ("● Running · Ward #3 Kanei · 4/12"). set(state) picks the colour;
+    show(word, detail) the words. Without a word it shows only the detail, dimmed."""
 
     COLOURS = {"idle": MUTED, "running": GREEN, "paused": AMBER, "finished": BLUE, "error": ACCENT}
 
-    def __init__(self, master):
-        super().__init__(master, bg=CARD, highlightthickness=1, highlightbackground=BORDER)
-        self.edge = tk.Frame(self, width=4, bg=MUTED)
-        self.edge.pack(side="left", fill="y")
-        inner = tk.Frame(self, bg=CARD)
-        inner.pack(side="left", padx=(10, 14), pady=5)
-        tk.Label(inner, text="STATUS", bg=CARD, fg=FAINT, font=font(7, "bold")).pack(anchor="w")
-        self.word = tk.Label(inner, bg=CARD, font=("Segoe UI Semibold", 11), width=9, anchor="w")
-        self.word.pack(anchor="w")
-        self.set("idle")
+    def __init__(self, master, bg):
+        super().__init__(master, bg=bg)
+        self.state = "idle"
+        self.dot = tk.Canvas(self, width=10, height=10, bg=bg, highlightthickness=0)
+        self.word = tk.Label(self, bg=bg, font=font(9, "bold"), padx=0)
+        self.detail = tk.Label(self, bg=bg, fg=MUTED, font=font(9), padx=0, anchor="w")
+        self.show("", "")
 
     def set(self, state):
-        colour = self.COLOURS[state]
-        self.word.configure(text=state.upper(), fg=colour)
-        self.edge.configure(bg=colour)
-        self.configure(highlightbackground=colour if state in ("running", "error") else BORDER)
+        self.state = state
+
+    def show(self, word, detail):
+        colour = self.COLOURS[self.state]
+        for w in (self.dot, self.word, self.detail):
+            w.pack_forget()
+        if word:
+            self.dot.delete("all")
+            self.dot.create_oval(1, 1, 9, 9, fill=colour, outline="")
+            self.dot.pack(side="left", padx=(0, 6), pady=(2, 0))
+            self.word.configure(text=word, fg=colour)
+            self.word.pack(side="left")
+        self.detail.configure(text=(f"  ·  {detail}" if word and detail else detail),
+                              fg=MUTED if word else FAINT)
+        self.detail.pack(side="left")
+
+
+class Tooltip:
+    """A small note shown under a widget while the pointer rests on it.
+    text: a string, or a function that returns the current one."""
+
+    def __init__(self, widget, text):
+        self.widget, self.text, self.tip, self.job = widget, text, None, None
+        widget.bind("<Enter>", self._later, add="+")
+        widget.bind("<Leave>", self._hide, add="+")
+        widget.bind("<Button-1>", self._hide, add="+")
+
+    def _later(self, _=None):
+        self.job = self.widget.after(450, self._show)
+
+    def _show(self):
+        text = self.text() if callable(self.text) else self.text
+        if not text:
+            return
+        self.tip = tk.Toplevel(self.widget)
+        self.tip.wm_overrideredirect(True)
+        tk.Label(self.tip, text=text, bg=CARD, fg=TEXT, font=font(9), padx=8, pady=4,
+                 highlightthickness=1, highlightbackground=BORDER).pack()
+        self.tip.update_idletasks()
+        x = self.widget.winfo_rootx() + self.widget.winfo_width() - self.tip.winfo_width()
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
+        self.tip.wm_geometry(f"+{x}+{y}")
+
+    def _hide(self, _=None):
+        if self.job:
+            self.widget.after_cancel(self.job)
+            self.job = None
+        if self.tip:
+            self.tip.destroy()
+            self.tip = None
+
+
+class DownloadButton(tk.Label):
+    """The update button: a rounded square with a download icon (an arrow
+    into a tray), and an optional green dot in its corner when an update is
+    waiting. Tk draws canvas lines without smoothing, so the button is drawn
+    as an anti-aliased picture (OpenCV, 4x and scaled down) instead."""
+
+    W, H = 38, 38             # the picture, with room for the dot
+    BOX = (1, 5, 33, 37)      # the button inside it: x0, y0, x1, y1
+    SCALE = 4
+    # The icon on a 24-unit grid: tray, arrow head, shaft.
+    TRAY = [(3, 15), (3, 19), (3.6, 20.4), (5, 21), (19, 21), (20.4, 20.4), (21, 19), (21, 15)]
+    HEAD = [(7, 10), (12, 15), (17, 10)]
+    SHAFT = [(12, 15), (12, 3)]
+
+    def __init__(self, master, command, bg):
+        super().__init__(master, bg=bg, bd=0, highlightthickness=0, cursor="hand2")
+        self.bg, self.command = bg, command
+        self.fg, self.badge, self.enabled, self.hover = MUTED, False, True, False
+        self._pictures = {}
+        self.bind("<Enter>", lambda e: self._hover(True))
+        self.bind("<Leave>", lambda e: self._hover(False))
+        self.bind("<Button-1>", lambda e: self.enabled and self.command())
+        self.draw()
+
+    def _hover(self, on):
+        self.hover = on
+        self.draw()
+
+    def set(self, fg=None, badge=None, enabled=None):
+        if fg is not None:
+            self.fg = fg
+        if badge is not None:
+            self.badge = badge
+        if enabled is not None:
+            self.enabled = enabled
+            self.configure(cursor="hand2" if enabled else "arrow")
+        self.draw()
+
+    def draw(self):
+        hot = self.hover and self.enabled
+        fill = CARD_HOVER if hot else CARD
+        border = FAINT if hot else BORDER
+        if self.fg == GREEN and self.enabled:  # an update is waiting: a green tint
+            fill, border = ("#1d4031" if hot else "#173327"), "#2b6e51"
+        fg = (TEXT if hot and self.fg == MUTED else self.fg) if self.enabled else FAINT
+        key = (fill, border, fg, self.badge)
+        if key not in self._pictures:
+            self._pictures[key] = tk.PhotoImage(master=self, data=self._render(*key))
+        self.configure(image=self._pictures[key])
+
+    @staticmethod
+    def _bgr(colour):
+        return tuple(int(colour[i:i + 2], 16) for i in (5, 3, 1))
+
+    def _render(self, fill, border, fg, badge):
+        """PNG bytes (base64) of the button in these colours."""
+        import base64
+
+        import cv2
+        import numpy as np
+
+        k, aa = self.SCALE, cv2.LINE_AA
+        img = np.empty((self.H * k, self.W * k, 3), np.uint8)
+        img[:] = self._bgr(self.bg)
+        x0, y0, x1, y1 = (v * k for v in self.BOX)
+
+        def rounded(x0, y0, x1, y1, r, colour):
+            c = self._bgr(colour)
+            cv2.rectangle(img, (x0 + r, y0), (x1 - r, y1), c, -1, aa)
+            cv2.rectangle(img, (x0, y0 + r), (x1, y1 - r), c, -1, aa)
+            for cx, cy in ((x0 + r, y0 + r), (x1 - r, y0 + r), (x0 + r, y1 - r), (x1 - r, y1 - r)):
+                cv2.circle(img, (cx, cy), r, c, -1, aa)
+
+        rounded(x0, y0, x1, y1, 7 * k, border)
+        rounded(x0 + k, y0 + k, x1 - k, y1 - k, 6 * k, fill)
+
+        # The 24-unit icon, 16 px wide, in the middle of the button.
+        shift = 4  # sub-pixel coordinates
+        size, cx, cy = 16 * k, (x0 + x1) / 2, (y0 + y1) / 2
+
+        def points(grid):
+            return np.array([[round((cx + (gx - 12) * size / 24) * 16), round((cy + (gy - 12) * size / 24) * 16)]
+                             for gx, gy in grid], np.int32)
+
+        colour, width = self._bgr(fg), round(1.9 * k)
+        for line in (self.TRAY, self.HEAD, self.SHAFT):
+            pts = points(line)
+            cv2.polylines(img, [pts], False, colour, width, aa, shift)
+            for x, y in pts[[0, -1]]:  # round ends
+                cv2.circle(img, (int(x), int(y)), width * 8, colour, -1, aa, shift)  # radius in 1/16 px
+        if badge:
+            bx, by = x1 - k, y0 + k
+            cv2.circle(img, (bx, by), 6 * k, self._bgr(self.bg), -1, aa)
+            cv2.circle(img, (bx, by), 4 * k, self._bgr(GREEN), -1, aa)
+        small = cv2.resize(img, (self.W, self.H), interpolation=cv2.INTER_AREA)
+        return base64.b64encode(cv2.imencode(".png", small)[1].tobytes())
