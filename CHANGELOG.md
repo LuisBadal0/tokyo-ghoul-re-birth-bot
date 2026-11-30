@@ -10,6 +10,14 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- After an update, **Restart to update** opens the new version instead of
+  failing with "Failed to load Python DLL ... python313.dll". The update
+  itself was always installed. The version you update from does the restart,
+  so the update to this version can still show the error once: then open the
+  bot again and it starts on the new version.
+
 ## [1.3.0] - 2026-11-30
 
 ### Added

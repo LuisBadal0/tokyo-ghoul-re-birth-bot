@@ -147,6 +147,34 @@ class SwapTests(unittest.TestCase):
             self.assertFalse(updater.staged(exe).exists())
             self.assertIn("changed after it was checked", updater.finish(exe, __version__, Path(folder)))
 
+    def test_restarted_exe_does_not_inherit_the_old_exes_bundle(self):
+        """A one-file exe sets these for its own child process. Passed on to the
+        swapped-in exe (same path), it would load Python from the old exe's
+        temporary folder, which is gone by then: "Failed to load Python DLL"."""
+        frozen = {"_PYI_APPLICATION_HOME_DIR": r"C:\Temp\_MEI000008682",
+                  "_PYI_ARCHIVE_FILE": r"C:\Bot\TokyoGhoulBot.exe",
+                  "_PYI_PARENT_PROCESS_LEVEL": "1", "_MEIPASS2": r"C:\Temp\_MEI000008682",
+                  "PATH": r"C:\Windows"}
+        started = {}
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(updater.os.environ, frozen):
+            updater.launch_helper(Path(folder) / "TokyoGhoulBot.exe", "9.9.9", "0" * 64, folder=Path(folder),
+                                  pid=1, parent=0, popen=lambda *a, **kw: started.update(kw))
+        self.assertFalse([k for k in started["env"] if k.upper().startswith(("_PYI_", "_MEIPASS"))])
+        self.assertEqual(started["env"]["PYINSTALLER_RESET_ENVIRONMENT"], "1")
+        self.assertEqual(started["env"]["PATH"], r"C:\Windows")
+
+    def test_new_exe_self_test_does_not_inherit_the_old_exes_bundle(self):
+        seen = {}
+
+        def run(cmd, **kw):
+            seen.update(kw)
+            Path(cmd[2]).write_text(json.dumps({"ok": True, "version": "9.9.9", "updates": True}))
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with mock.patch.dict(updater.os.environ, {"_PYI_APPLICATION_HOME_DIR": r"C:\Temp\_MEI1"}):
+            updater.self_test(Path("TokyoGhoulBot.exe.new"), "9.9.9", run=run)
+        self.assertNotIn("_PYI_APPLICATION_HOME_DIR", seen["env"])
+
     def test_failed_helper_start_keeps_the_app_usable(self):
         u = updater.Updater(exe=Path("TokyoGhoulBot.exe"))
         u.state, u.release = "ready", {"version": "9.9.9", "sha256": "0" * 64}
