@@ -30,6 +30,9 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ### Fixed
 
+- The bot recognises the territory wards after the game update: ward #18
+  (Orange Kagune Ward) and ward #21 (Orange Quinque Ward) were added to the
+  ward list, and every ward's picture was re-captured from the new screen.
 - If an update cannot even be started, the app says so and offers to retry,
   instead of the Restart button doing nothing.
 - In the rare case an update leaves no exe in place, a note next to it says

@@ -39,8 +39,16 @@
     "name": "Green Kagune Ward",
     "reward": "weapon mods"
   },
+  "18": {
+    "name": "Orange Kagune Ward",
+    "reward": "weapon mods"
+  },
   "20": {
     "name": "Yellow Quinque Ward",
+    "reward": "weapon mods"
+  },
+  "21": {
+    "name": "Orange Quinque Ward",
     "reward": "weapon mods"
   },
   "22": {
