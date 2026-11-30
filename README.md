@@ -148,8 +148,9 @@ mode's next quest). It acts on the first rule whose image is on screen.
   rate, so the order changes) and opens its **Details**. It selects the
   difficulty if that one is not lit, then presses **Confirm**.
 
-Known wards are #1, 2, 3, 4, 7, 9, 11, 13, 14, 17, 20, 22, 23 (plus #8 and
-#21, which are hidden in the app). The app lists the wards in
+Known wards are #1, 2, 3, 4, 7, 9, 13, 14, 17, 18, 20, 22, 23 (plus #8, and
+the "One Who Devours" event wards #11 and #21, which are hidden in the app).
+Game updates can move wards to other numbers. The app lists the wards in
 `data/wards/wards.json`; a new ward also needs its pictures in
 `data/wards/labels`, `headers` and `banners`.
 

@@ -17,6 +17,16 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   ward number, so wards that drop the same colour sit together. Renaming a
   ward does not move it.
 
+### Fixed
+
+- The territory wards match the game again after its update, which moved
+  most wards to new numbers. Ward #18 (Common Front) is recognised, where the
+  bot used to mistake it for #13, and every ward has its new name and banner.
+  Now: Red #20 / #22, Yellow #14 / #23, Green #7 / #9, Blue #17 / #3, Purple
+  #4 / #13 (Kagune / Quinque), Growth #1, Gold #2, Common Front #18. If you
+  saved a ward queue or renamed wards, check them: a ward number may now be a
+  different ward. The "One Who Devours" event wards (#11, #21) are not listed.
+
 ## [1.1.0] - 2026-11-29
 
 ### Added
