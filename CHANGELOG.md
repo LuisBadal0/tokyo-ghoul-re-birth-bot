@@ -10,6 +10,13 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Added
+
+- **What's new**: the first time a new version starts, a window lists what
+  changed in it, read from the release notes the exe carries. **Got it**
+  closes it until the next version, and **Release page** opens the version on
+  GitHub.
+
 ## [1.2.0] - 2026-11-30
 
 ### Changed

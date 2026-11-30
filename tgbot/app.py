@@ -13,15 +13,88 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
+import webbrowser
 from tkinter import messagebox, ttk
 
-from . import __version__, paths, ui, updater, wards
+from . import __version__, paths, release_notes, ui, updater, wards
 from .common import NO_WINDOW, cancel_shutdown, run_hidden, shutdown_pc
 from .notify import notify_stop
 from .story import BOOKS
 
 FROZEN = getattr(sys, "frozen", False)
 TITLE = "Tokyo Ghoul bot"
+
+
+class WhatsNew(tk.Toplevel):
+    """"What's new in vX.Y.Z": this version's CHANGELOG.md section, shown the
+    first time a version starts. Without notes it links to the release page."""
+
+    def __init__(self, master, version, notes, on_close):
+        super().__init__(master, bg=ui.BG)
+        self.withdraw()
+        self.title(f"What's new in v{version}")
+        self.transient(master)
+        self.resizable(True, True)
+        self.minsize(480, 320)
+        self.on_close = on_close
+
+        tk.Label(self, text=f"What's new in v{version}", bg=ui.BG, fg=ui.TEXT,
+                 font=("Bahnschrift SemiBold", 17)).pack(anchor="w", padx=24, pady=(20, 10))
+        footer = tk.Frame(self, bg=ui.BG)
+        footer.pack(side="bottom", fill="x", padx=24, pady=(10, 20))
+        ui.Button(footer, "Got it", self.close).pack(side="right")
+        ui.Button(footer, "Release page", lambda: webbrowser.open(release_notes.release_url(version)),
+                  kind="ghost").pack(side="right", padx=(0, 10))
+
+        box = tk.Frame(self, bg=ui.PANEL, highlightthickness=1, highlightbackground=ui.BORDER)
+        box.pack(fill="both", expand=True, padx=24)
+        self.text = tk.Text(box, bg=ui.PANEL, fg=ui.TEXT, font=ui.font(10), relief="flat", wrap="word",
+                            padx=18, pady=14, spacing1=2, spacing3=2, cursor="arrow",
+                            highlightthickness=0, width=70, height=20)
+        bar = ttk.Scrollbar(box, orient="vertical", command=self.text.yview, style="Dark.Vertical.TScrollbar")
+        self.text.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        self.text.pack(side="left", fill="both", expand=True)
+        self.text.tag_configure("heading", font=ui.font(11, "bold"), foreground=ui.ACCENT,
+                                spacing1=12, spacing3=4)
+        self.text.tag_configure("bullet", lmargin1=6, lmargin2=22, spacing3=6)
+        self.text.tag_configure("paragraph", spacing3=8)
+        self.text.tag_configure("bold", font=ui.font(10, "bold"))
+        self.text.tag_configure("code", font=(ui.MONO, 10), foreground=ui.BLUE)
+        self.show(notes)
+        self.text.configure(state="disabled")
+
+        self.protocol("WM_DELETE_WINDOW", self.close)
+        self.bind("<Escape>", lambda e: self.close())
+        self.bind("<Return>", lambda e: self.close())
+        self.update_idletasks()
+        w, h = 680, 560
+        x = master.winfo_rootx() + max(0, (master.winfo_width() - w) // 2)
+        y = master.winfo_rooty() + max(0, (master.winfo_height() - h) // 3)
+        self.geometry(f"{w}x{h}+{x}+{y}")
+        ui.dark_title_bar(self)
+        self.deiconify()
+        self.grab_set()
+        self.focus_set()
+
+    def show(self, notes):
+        if not notes:
+            self.text.insert("end", "This version's notes are on the release page.", "paragraph")
+            return
+        first = True
+        for kind, parts in release_notes.parse(notes):
+            if not first:
+                self.text.insert("end", "\n")
+            first = False
+            if kind == "bullet":
+                self.text.insert("end", "•  ", ("bullet",))
+            for text, style in parts:
+                self.text.insert("end", text, (kind,) + ((style,) if style else ()))
+
+    def close(self):
+        self.grab_release()
+        self.destroy()
+        self.on_close()
 
 
 class WardCard(tk.Frame):
@@ -198,6 +271,7 @@ class App(tk.Tk):
         self.run_queue = []
         self.run_pos = 0     # index of the ward being played
         self.count_base = 0  # runs of the queue done before this session
+        self.seen_version = None  # the last version whose "What's new" was shown
 
         self._build_header()
         self._build_log()
@@ -215,6 +289,18 @@ class App(tk.Tk):
         self.after(150, self._pump)
         self.updater = updater.Updater()
         self._start_updates()
+        self.after(300, self._whats_new)
+
+    def _whats_new(self):
+        """After an update (or the first start), show this version's notes once."""
+        if self.seen_version == __version__:
+            return
+
+        def seen():
+            self.seen_version = __version__
+            self._store()
+
+        WhatsNew(self, __version__, release_notes.for_version(__version__), seen)
 
     # ---------- layout ----------
     def _build_header(self):
@@ -784,6 +870,7 @@ class App(tk.Tk):
         self.story_diff.set(diff if diff in ("normal", "hard", "hell") else "normal")
         self.shutdown.set(s.get("shutdown", False))
         self.delay.set(str(s.get("delay", 60)))
+        self.seen_version = s.get("seen_version")
         for n, r in s.get("wards", {}).items():
             card = self.cards.get(int(n))
             if card:
@@ -798,7 +885,7 @@ class App(tk.Tk):
             "mode": self.mode.get(), "story_runs": self._story_runs(),
             "story_book": self.book.get(), "story_difficulty": self.story_diff.get(),
             "shutdown": self.shutdown.get(), "delay": self._delay(),
-            "order": self.order,
+            "order": self.order, "seen_version": self.seen_version,
             "wards": {str(n): {"runs": c.runs_value(), "diff": c.diff.get()} for n, c in self.cards.items()},
         }
         try:

@@ -46,6 +46,10 @@ file once more, swaps the exe and opens the new version. If anything goes wrong 
 the activity log says why. Updates never touch your `data` folder. The button
 waits while the bot is running: stop it first.
 
+The first time a new version starts, a **What's new** window lists what
+changed in it, from the release notes the exe carries. **Got it** closes it
+until the next version; **Release page** opens the version on GitHub.
+
 ## Using the app
 
 Double-click **`TokyoGhoulBot.exe`** (or run `python app.py` from the source).

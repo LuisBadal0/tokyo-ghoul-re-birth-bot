@@ -9,6 +9,7 @@ python -m PyInstaller --noconfirm --onefile --windowed --name TokyoGhoulBot ^
   --icon "%~dp0data\icon.ico" --version-file "%~dp0packaging\version_info.txt" ^
   --add-data "%~dp0data\rules.json;data" ^
   --add-data "%~dp0data\icon.ico;data" ^
+  --add-data "%~dp0CHANGELOG.md;." ^
   --add-data "%~dp0data\modes;data\modes" ^
   --add-data "%~dp0data\templates;data\templates" ^
   --add-data "%~dp0data\wards\wards.json;data\wards" ^

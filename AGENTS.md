@@ -48,9 +48,11 @@ it takes screenshots over ADB, matches button images (OpenCV) against rules,
 and taps. `tgbot/app.py` is the Tkinter window; it runs the bot
 (`tgbot/bot.py`) as a child process of the same program and follows its log.
 `tgbot/wards.py` and `tgbot/story.py` play the two modes, `tgbot/device.py`
-talks to BlueStacks, `tgbot/updater.py` installs signed updates and
-`tgbot/selftest.py` checks a built exe. `data/` holds the rules, button images
-and ward pictures, which `build.bat` packs into the single-file
+talks to BlueStacks, `tgbot/updater.py` installs signed updates,
+`tgbot/release_notes.py` reads the version's `CHANGELOG.md` section for the
+"What's new" window shown once per version, and `tgbot/selftest.py` checks a
+built exe. `data/` holds the rules, button images and ward pictures, which
+`build.bat` packs with `CHANGELOG.md` into the single-file
 `TokyoGhoulBot.exe` (PyInstaller).
 
 ## Commands
