@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-11-30
+
 ### Changed
 
 - The header is simpler. The line under the title now shows the bot's status:
