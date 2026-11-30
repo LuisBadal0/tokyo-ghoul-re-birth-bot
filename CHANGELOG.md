@@ -10,6 +10,11 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Added
+
+- In battle, the bot turns **Auto** on when it is off. Before, a battle with
+  Auto off never moved on.
+
 ### Fixed
 
 - Notifications now show the bot's name and icon instead of
