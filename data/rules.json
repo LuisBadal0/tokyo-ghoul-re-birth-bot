@@ -20,6 +20,8 @@
     { "name": "begin_battle",    "template": "begin_battle",      "cooldown": 5, "starts_quest": true },
     { "name": "skip_yes",        "template": "yes_red",           "cooldown": 2 },
     { "name": "story_skip",      "template": "story_skip",        "cooldown": 3 },
-    { "name": "in_battle",       "template": "battle_menu",       "tap": false, "cooldown": 0 }
+    { "name": "auto_battle_on",  "template": "auto_off",          "region": [0, 1800, 260, 1920],
+      "requires": ["battle_menu"], "cooldown": 5 },
+    { "name": "in_battle",      "template": "battle_menu",       "tap": false, "cooldown": 0 }
   ]
 }

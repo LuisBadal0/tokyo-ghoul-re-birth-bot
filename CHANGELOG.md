@@ -10,6 +10,11 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Added
+
+- In battle, the bot turns **Auto** on when it is off. Before, a battle with
+  Auto off never moved on.
+
 ## [1.3.2] - 2026-11-30
 
 ### Fixed
