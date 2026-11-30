@@ -354,7 +354,7 @@ class App(tk.Tk):
         upd.pack(side="right")
         self.update_note = tk.Label(upd, bg=ui.BG, fg=ui.MUTED, font=ui.font(9))
         self.update_note.pack(side="left", padx=(0, 8))
-        self.update_btn = ui.IconButton(upd, "\u27f3", self._update_clicked, ui.BG)
+        self.update_btn = ui.DownloadButton(upd, self._update_clicked, ui.BG)
         self.update_btn.pack(side="left")
         self.restart_btn = ui.Button(upd, "\u21bb  RESTART", self._update_clicked, kind="success", size=10,
                                      padx=14, pady=6)
@@ -1357,10 +1357,7 @@ class App(tk.Tk):
         else:
             self.restart_btn.pack_forget()
             self.update_btn.pack(side="left")
-            # A download icon once there is an update to fetch; otherwise "check again".
-            fetch = u.state in ("available", "downloading", "verifying") or (u.state == "failed" and u.release)
-            self.update_btn.set(glyph=ui.IconButton.DOWNLOAD if fetch else "⟳", fg=fg, badge=badge,
-                                enabled=enabled)
+            self.update_btn.set(fg=fg, badge=badge, enabled=enabled)
 
     def _set_note(self, text, colour):
         if self._note_job:

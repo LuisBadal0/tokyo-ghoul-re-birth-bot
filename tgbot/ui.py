@@ -327,18 +327,25 @@ class Tooltip:
             self.tip = None
 
 
-class IconButton(tk.Canvas):
-    """A small square button with one symbol, and an optional green dot in
-    its corner (e.g. an update is waiting)."""
+class DownloadButton(tk.Label):
+    """The update button: a rounded square with a download icon (an arrow
+    into a tray), and an optional green dot in its corner when an update is
+    waiting. Tk draws canvas lines without smoothing, so the button is drawn
+    as an anti-aliased picture (OpenCV, 4x and scaled down) instead."""
 
-    SIZE = 34
-    DOWNLOAD = "download"  # glyph drawn as a download icon instead of a character
+    W, H = 38, 38             # the picture, with room for the dot
+    BOX = (1, 5, 33, 37)      # the button inside it: x0, y0, x1, y1
+    SCALE = 4
+    # The icon on a 24-unit grid: tray, arrow head, shaft.
+    TRAY = [(3, 15), (3, 19), (3.6, 20.4), (5, 21), (19, 21), (20.4, 20.4), (21, 19), (21, 15)]
+    HEAD = [(7, 10), (12, 15), (17, 10)]
+    SHAFT = [(12, 15), (12, 3)]
 
-    def __init__(self, master, glyph, command, bg):
-        s = self.SIZE
-        super().__init__(master, width=s, height=s, bg=bg, highlightthickness=0, cursor="hand2")
-        self.bg, self.glyph, self.command = bg, glyph, command
+    def __init__(self, master, command, bg):
+        super().__init__(master, bg=bg, bd=0, highlightthickness=0, cursor="hand2")
+        self.bg, self.command = bg, command
         self.fg, self.badge, self.enabled, self.hover = MUTED, False, True, False
+        self._pictures = {}
         self.bind("<Enter>", lambda e: self._hover(True))
         self.bind("<Leave>", lambda e: self._hover(False))
         self.bind("<Button-1>", lambda e: self.enabled and self.command())
@@ -348,9 +355,7 @@ class IconButton(tk.Canvas):
         self.hover = on
         self.draw()
 
-    def set(self, glyph=None, fg=None, badge=None, enabled=None):
-        if glyph is not None:
-            self.glyph = glyph
+    def set(self, fg=None, badge=None, enabled=None):
         if fg is not None:
             self.fg = fg
         if badge is not None:
@@ -361,16 +366,60 @@ class IconButton(tk.Canvas):
         self.draw()
 
     def draw(self):
-        s = self.SIZE
-        self.delete("all")
         hot = self.hover and self.enabled
-        self.create_rectangle(1, 3, s - 4, s - 2, fill=CARD_HOVER if hot else CARD, outline=BORDER)
+        fill = CARD_HOVER if hot else CARD
+        border = FAINT if hot else BORDER
+        if self.fg == GREEN and self.enabled:  # an update is waiting: a green tint
+            fill, border = ("#1d4031" if hot else "#173327"), "#2b6e51"
         fg = (TEXT if hot and self.fg == MUTED else self.fg) if self.enabled else FAINT
-        cx, cy = (s - 3) / 2, (s + 1) / 2
-        if self.glyph == self.DOWNLOAD:  # drawn: an arrow down onto a tray
-            self.create_line(cx, cy - 8, cx, cy + 3, fill=fg, width=2, arrow="last", arrowshape=(7, 7, 4))
-            self.create_line(cx - 7, cy + 4, cx - 7, cy + 7, cx + 7, cy + 7, cx + 7, cy + 4, fill=fg, width=2)
-        else:
-            self.create_text(cx, cy, text=self.glyph, fill=fg, font=font(12, "bold"))
-        if self.badge:
-            self.create_oval(s - 11, 0, s - 1, 10, fill=GREEN, outline=self.bg, width=2)
+        key = (fill, border, fg, self.badge)
+        if key not in self._pictures:
+            self._pictures[key] = tk.PhotoImage(master=self, data=self._render(*key))
+        self.configure(image=self._pictures[key])
+
+    @staticmethod
+    def _bgr(colour):
+        return tuple(int(colour[i:i + 2], 16) for i in (5, 3, 1))
+
+    def _render(self, fill, border, fg, badge):
+        """PNG bytes (base64) of the button in these colours."""
+        import base64
+
+        import cv2
+        import numpy as np
+
+        k, aa = self.SCALE, cv2.LINE_AA
+        img = np.empty((self.H * k, self.W * k, 3), np.uint8)
+        img[:] = self._bgr(self.bg)
+        x0, y0, x1, y1 = (v * k for v in self.BOX)
+
+        def rounded(x0, y0, x1, y1, r, colour):
+            c = self._bgr(colour)
+            cv2.rectangle(img, (x0 + r, y0), (x1 - r, y1), c, -1, aa)
+            cv2.rectangle(img, (x0, y0 + r), (x1, y1 - r), c, -1, aa)
+            for cx, cy in ((x0 + r, y0 + r), (x1 - r, y0 + r), (x0 + r, y1 - r), (x1 - r, y1 - r)):
+                cv2.circle(img, (cx, cy), r, c, -1, aa)
+
+        rounded(x0, y0, x1, y1, 7 * k, border)
+        rounded(x0 + k, y0 + k, x1 - k, y1 - k, 6 * k, fill)
+
+        # The 24-unit icon, 16 px wide, in the middle of the button.
+        shift = 4  # sub-pixel coordinates
+        size, cx, cy = 16 * k, (x0 + x1) / 2, (y0 + y1) / 2
+
+        def points(grid):
+            return np.array([[round((cx + (gx - 12) * size / 24) * 16), round((cy + (gy - 12) * size / 24) * 16)]
+                             for gx, gy in grid], np.int32)
+
+        colour, width = self._bgr(fg), round(1.9 * k)
+        for line in (self.TRAY, self.HEAD, self.SHAFT):
+            pts = points(line)
+            cv2.polylines(img, [pts], False, colour, width, aa, shift)
+            for x, y in pts[[0, -1]]:  # round ends
+                cv2.circle(img, (int(x), int(y)), width * 8, colour, -1, aa, shift)  # radius in 1/16 px
+        if badge:
+            bx, by = x1 - k, y0 + k
+            cv2.circle(img, (bx, by), 6 * k, self._bgr(self.bg), -1, aa)
+            cv2.circle(img, (bx, by), 4 * k, self._bgr(GREEN), -1, aa)
+        small = cv2.resize(img, (self.W, self.H), interpolation=cv2.INTER_AREA)
+        return base64.b64encode(cv2.imencode(".png", small)[1].tobytes())

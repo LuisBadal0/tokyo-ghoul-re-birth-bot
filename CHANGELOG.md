@@ -17,8 +17,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   example "Running · Ward #3 Kanei · 4/12"), or how the last run ended. A thin
   bar under the header shows the progress. The separate status box and the
   progress panel above the buttons are gone, so the ward list has more room.
-- The update button is a small ⟳ icon. It turns into a green download icon
-  with a dot when a new version is out, and into **Restart** once the update
+- The update button is a small download icon. It turns green with a dot
+  when a new version is out, and into **Restart** once the update
   is ready.
 
 ### Added

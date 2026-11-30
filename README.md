@@ -39,9 +39,9 @@ Windows may warn the first time you open it because it is not signed:
 ### Updates
 
 About 20 seconds after it starts, and every few hours, the app looks for a
-new version. To look right away, click the **⟳** button at the top right (it
+new version. To look right away, click the download button (an arrow into a tray) at the top right (it
 then shows **Up to date**, or the reason it could not check). When there is a
-new version, the button turns into a green download icon with a dot; hold the
+new version, the button turns green with a dot; hold the
 pointer over it to see the version. Click it to download the update; the app
 checks its signature and size, and runs the new
 version's self-test; then **Restart** closes the app, checks the
