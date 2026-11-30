@@ -10,6 +10,11 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- Notifications now show the bot's name and icon instead of
+  "Windows PowerShell".
+
 ## [1.3.2] - 2026-11-30
 
 ### Fixed
