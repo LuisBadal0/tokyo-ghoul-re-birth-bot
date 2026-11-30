@@ -8,7 +8,7 @@ there (even for wards hidden in the app) so look-alikes such as #3 and #8
 are told apart.
 
 data/wards/wards.json holds what each ward is ("Purple Kagune Ward", ...);
-the app lists only the wards in it.
+the app lists only the wards in it, grouped by the colour in that name.
 """
 import json
 import os
@@ -51,6 +51,27 @@ def load_info():
             if n in info and isinstance(mine, dict) and mine.get("name"):
                 info[n] = dict(info[n], name=mine["name"])
     return info
+
+
+COLOURS = ("red", "yellow", "green", "blue", "purple")
+KINDS = ("kagune", "quinque")
+
+
+def by_colour(numbers):
+    """Ward numbers in the order the app lists them: by colour (red, yellow,
+    green, blue, purple), Kagune before Quinque, then the wards without a
+    colour (Growth, Gold, Common Front) by number. It reads the shipped names,
+    so renaming a ward in the app does not move it."""
+    shipped = _read(paths.WARD_INFO)
+
+    def key(n):
+        info = shipped.get(n)
+        words = str(info.get("name", "") if isinstance(info, dict) else "").lower().split()
+        colour = next((COLOURS.index(w) for w in words if w in COLOURS), len(COLOURS))
+        kind = next((KINDS.index(w) for w in words if w in KINDS), len(KINDS))
+        return colour, kind, n
+
+    return sorted(numbers, key=key)
 
 
 def save_info(info):
