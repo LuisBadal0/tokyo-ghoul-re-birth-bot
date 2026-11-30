@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-11-30
+
 ### Fixed
 
 - After an update, **Restart to update** opens the new version instead of
