@@ -62,6 +62,11 @@ class Device:
             )
         self.width, self.height = 1080, 1920
         self.screenshot()  # sets the real resolution
+        # Every button image and tap position is for 1080x1920: at another
+        # size nothing matches, and the bot would only give up after minutes.
+        if (self.width, self.height) != (1080, 1920):
+            raise SystemExit(f"BlueStacks must be set to 1080x1920 (portrait). "
+                             f"It is {self.width}x{self.height}.")
         self.idle_ms = int(idle_seconds * 1000)
         self._own_input_at = 0  # tick count of the bot's last mouse click
         self.adb_input = not force_mouse and self._shell(["echo", "ok"]).strip() == "ok"

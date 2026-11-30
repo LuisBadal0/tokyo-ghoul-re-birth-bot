@@ -16,7 +16,8 @@ stays free.
 
 ## Requirements
 
-- Windows, BlueStacks 5 with the game open (portrait, 1080x1920).
+- Windows, BlueStacks 5 with the game open (portrait, 1080x1920). At any other
+  size the bot stops at Start and says the size it found.
 - BlueStacks **Settings → Advanced → Android Debug Bridge (ADB)** turned on.
   The bot uses the `HD-Adb.exe` that comes with BlueStacks. (With it off, the
   bot clicks with the real mouse instead, and waits while you use the PC.)

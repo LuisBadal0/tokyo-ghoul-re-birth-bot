@@ -12,6 +12,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ### Added
 
+- If BlueStacks is not set to 1080x1920 (portrait), the bot stops at Start and
+  says so, with the size it found. Before, it ran and found nothing.
 - In battle, the bot turns **Auto** on when it is off. Before, a battle with
   Auto off never moved on.
 
