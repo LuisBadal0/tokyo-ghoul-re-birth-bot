@@ -80,7 +80,9 @@ When it merges, CI builds and self-tests `TokyoGhoulBot.exe`. The release then
 waits for the maintainer to approve the `release` environment run, which signs
 the in-app update manifest (`update.json`) and publishes GitHub release
 `vX.Y.Z` with the exe, `SHA256SUMS.txt` and the signed manifest. Its notes are
-the version's `CHANGELOG.md` section. CI fails when the current version has no
+the version's `CHANGELOG.md` section, with each wrapped bullet joined into one
+line, then GitHub's "What's Changed" list of merged pull requests and the
+compare link to the previous release. CI fails when the current version has no
 dated section with at least one bullet. A version that is already released is
 not published again; releases cannot be changed once published.
 

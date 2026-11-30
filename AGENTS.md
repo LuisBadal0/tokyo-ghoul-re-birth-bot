@@ -13,7 +13,9 @@
   and renames **Unreleased** to `[x.y.z] - YYYY-MM-DD`, with a new, empty
   **Unreleased** above it. Merging it builds and self-tests the exe; the owner
   then approves the `release` environment run, which signs `update.json` and
-  publishes the release with that section as its notes.
+  publishes the release. Its notes are that section, each wrapped bullet joined
+  into one line, followed by GitHub's list of merged pull requests and the
+  compare link to the previous release.
 - Never commit secrets, account data or build output.
 
 ## Verification
