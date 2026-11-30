@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-11-30
+
 ### Fixed
 
 - Turning **Shut down the PC when it stops** on or off while the bot is
