@@ -175,6 +175,8 @@ jobs:
           openssl dgst -sha256 -verify "$RUNNER_TEMP/update-signing-key.pub" -sigopt rsa_padding_mode:pss \
             -sigopt rsa_pss_saltlen:32 -signature release/update.json.sig release/update.json
       - name: Publish release
+        # The CHANGELOG section first, then GitHub's list of merged pull requests
+        # ("What's Changed") and the compare link to the previous release.
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -182,4 +184,4 @@ jobs:
         run: |
           gh release create "$TAG" release/*.exe release/SHA256SUMS.txt release/update.json release/update.json.sig \
             --target "$GITHUB_SHA" --title "Tokyo Ghoul re Birth bot $TAG" \
-            --notes-file release/RELEASE_NOTES.md
+            --notes-file release/RELEASE_NOTES.md --generate-notes
