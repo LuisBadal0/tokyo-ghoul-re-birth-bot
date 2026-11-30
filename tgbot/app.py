@@ -274,6 +274,7 @@ class App(tk.Tk):
         self.delay = tk.StringVar(value="60")
         self.total = 0  # quests this run will play (0 = open-ended)
         self.stop_reason = None
+        self.error_detail = ""
         self.run_shutdown = False  # the shutdown choice of the run in progress
         self.run_delay = 60
         self.running = False           # a bot process is going (until its output ends)
@@ -974,6 +975,7 @@ class App(tk.Tk):
         self._clear_changed()  # this run reads the banners again
         self._write("> bot " + " ".join(cmd[cmd.index("--control") + 1:]) + "\n")
         self.stop_reason = None
+        self.error_detail = ""  # the bot's "Error: ..." line, if it could not start
         self.finish_text = ""
         self.running, self.bot_started = True, False
         self.run_shutdown, self.run_delay = self.shutdown.get(), self._delay()
@@ -1119,6 +1121,8 @@ class App(tk.Tk):
             "setup_error": ("error", "Could not start: is BlueStacks open? (see the log)"),
             "crash": ("error", "Stopped: the bot hit an error (see the log)"),
         }.get(reason, ("idle", "Stopped"))
+        if reason == "setup_error" and self.error_detail:
+            text = f"Could not start: {self.error_detail}"  # e.g. the wrong BlueStacks size
         self.pill.set(state)
         self.now_lbl.configure(text=text)
         self.finish_text = "" if reason == "quit" else text  # you stopped it: back to "Ready"
@@ -1180,6 +1184,8 @@ class App(tk.Tk):
         elif msg.startswith("Resumed"):
             self.pill.set("running")
             self._show_paused(False)
+        elif msg.startswith("Error: "):
+            self.error_detail = msg[len("Error: "):]
         elif msg.startswith("Stopped ("):
             self.stop_reason = msg[len("Stopped ("):].rstrip(").")
         elif msg.startswith("Running. F8"):

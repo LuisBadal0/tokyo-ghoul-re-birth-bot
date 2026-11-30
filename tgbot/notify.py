@@ -1,16 +1,29 @@
 """Windows notifications: tell you when the bot stops without you.
 
 Shown through Windows PowerShell's toast support, so nothing extra has to be
-installed. A notification never stops the bot: if it cannot be shown, the
-reason is logged and the bot carries on (for example, with the shutdown).
+installed, but under the bot's own name and icon. A notification never stops
+the bot: if it cannot be shown, the reason is logged and the bot carries on
+(for example, with the shutdown).
 """
+import os
 import re
+import shutil
+import winreg
 from xml.sax.saxutils import escape
 
+from . import paths
 from .common import log, run_hidden
 
-# Windows only shows toasts from registered apps; Windows PowerShell is one.
-APP_ID = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe"
+# Windows only shows toasts from registered apps. An app id with a DisplayName
+# and IconUri under HKCU is enough: no installer or Start-menu shortcut.
+APP_ID = "TokyoGhoulBot"
+APP_NAME = "Tokyo Ghoul Bot"
+REGISTRY_KEY = rf"Software\Classes\AppUserModelId\{APP_ID}"
+# Windows reads the icon when it shows the toast, after the exe may have
+# exited and deleted its packed copy, so the icon is copied somewhere that stays.
+ICON_COPY = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "TokyoGhoulBot", "icon.ico")
+# If that cannot be registered: Windows PowerShell, which is always registered.
+FALLBACK_APP_ID = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe"
 
 SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
@@ -32,6 +45,20 @@ def toast_xml(title, message):
             '<audio silent="true"/></toast>')
 
 
+def register_app(icon=paths.ICON, icon_copy=ICON_COPY, key=REGISTRY_KEY):
+    """Give notifications the bot's name and icon. Returns the app id to use."""
+    try:
+        os.makedirs(os.path.dirname(icon_copy), exist_ok=True)
+        shutil.copyfile(icon, icon_copy)
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as k:
+            winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, APP_NAME)
+            winreg.SetValueEx(k, "IconUri", 0, winreg.REG_SZ, icon_copy)
+        return APP_ID
+    except OSError as e:
+        log(f"Notifications will show as Windows PowerShell ({e}).")
+        return FALLBACK_APP_ID
+
+
 def notify(title, message):
     """Show a Windows notification. Returns True if Windows accepted it."""
     # The XML goes inside a single-quoted PowerShell string: double any '.
@@ -39,7 +66,7 @@ def notify(title, message):
     title, message = (re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", s) for s in (title, message))
     xml = toast_xml(title, message).replace("'", "''")
     # The app id first: the message itself could contain the text "{app}".
-    script = SCRIPT.replace("{app}", APP_ID).replace("{xml}", xml)
+    script = SCRIPT.replace("{app}", register_app()).replace("{xml}", xml)
     try:
         out = run_hidden(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                           "-Command", script + "; 'shown'"], timeout=30)

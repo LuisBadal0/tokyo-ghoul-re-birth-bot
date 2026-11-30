@@ -17,6 +17,15 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   starting it, and saves the screen in `unknown/`. The app marks the ward
   **CHANGED** and shows a warning. If none of the queued wards could be
   played, the bot stops and sends a notification.
+- If BlueStacks is not set to 1080x1920 (portrait), the bot stops at Start and
+  says so, with the size it found. Before, it ran and found nothing.
+- In battle, the bot turns **Auto** on when it is off. Before, a battle with
+  Auto off never moved on.
+
+### Fixed
+
+- Notifications now show the bot's name and icon instead of
+  "Windows PowerShell".
 
 ## [1.3.2] - 2026-11-30
 
