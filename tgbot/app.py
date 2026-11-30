@@ -452,6 +452,9 @@ class App(tk.Tk):
         tk.Label(foot, text="after", bg=ui.BG, fg=ui.MUTED, font=ui.font(10)).pack(side="left", padx=(12, 6))
         ui.Stepper(foot, self.delay, lo=10, hi=3600, step=10).pack(side="left")
         tk.Label(foot, text="s", bg=ui.BG, fg=ui.MUTED, font=ui.font(10)).pack(side="left", padx=(6, 0))
+        # Changed while the bot runs, either one applies when it stops.
+        for v in (self.shutdown, self.delay):
+            v.trace_add("write", lambda *a: self._shutdown_changed())
         self.start_btn = ui.Button(foot, "\u25b6  START", self._start, kind="primary", size=11, padx=28, pady=9)
         self.start_btn.pack(side="right")
         self.stop_btn = ui.Button(foot, "\u25a0  STOP", self._stop, kind="ghost", size=11, padx=20, pady=8)
@@ -982,6 +985,19 @@ class App(tk.Tk):
             return
         try:
             self.proc.stdin.write("resume\n" if self.paused else "pause\n")
+            self.proc.stdin.flush()
+        except OSError:
+            pass
+
+    def _shutdown_changed(self):
+        """The switch or the delay changed: tell the bot that is running, so it
+        shuts the PC down (or stays on) as the window now says when it stops."""
+        if not (self.running and self.proc and self.proc.poll() is None):
+            return  # nothing to tell: Start uses the choice as it is then
+        self.run_shutdown, self.run_delay = self.shutdown.get(), self._delay()
+        try:
+            self.proc.stdin.write(f"shutdown on {self.run_delay}\n" if self.run_shutdown
+                                  else "shutdown off\n")
             self.proc.stdin.flush()
         except OSError:
             pass
