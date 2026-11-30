@@ -35,7 +35,8 @@ from .story import BOOKS, Story
 from .vision import check, load_templates
 from .wards import DIFFICULTY_X, Wards
 
-state = {"paused": False, "quit": False}
+state = {"paused": False, "quit": False,
+         "shutdown": False, "shutdown_delay": 60}  # the choice when the bot stops
 
 
 def modes():
@@ -47,6 +48,35 @@ def set_paused(paused):
     if state["paused"] != paused:
         state["paused"] = paused
         print("Paused. Press F8 or Resume to carry on." if paused else "Resumed.", flush=True)
+
+
+def set_shutdown(on, delay=None):
+    """Turn shutting the PC down when the bot stops on or off while it runs.
+
+    main() reads this when the bot stops. It is never used for "quit" (you
+    stopped it) or "setup_error" (you are at the PC, having just pressed Start).
+    """
+    delay = state["shutdown_delay"] if delay is None else int(delay)
+    if on == state["shutdown"] and delay == state["shutdown_delay"]:
+        return
+    state["shutdown"], state["shutdown_delay"] = on, delay
+    if on:
+        print(f"The PC will shut down when the bot stops (in {delay} s).", flush=True)
+    else:
+        print("The PC will stay on when the bot stops.", flush=True)
+
+
+def change_shutdown(words):
+    """The app changed the choice: "shutdown on <delay>" turns it on (with the
+    delay given, or the one in force) and "shutdown off" turns it off. Anything
+    else, or a delay that is not a number, is ignored."""
+    if words == ["off"]:
+        set_shutdown(False)
+    elif words[:1] == ["on"]:
+        try:
+            set_shutdown(True, words[1] if len(words) > 1 else None)
+        except ValueError:
+            pass
 
 
 def setup_hotkeys():
@@ -61,17 +91,22 @@ def setup_hotkeys():
 
 
 def listen_for_commands():
-    """With --control: the app sends "pause" / "resume" lines on stdin."""
+    """With --control: the app sends lines on stdin, such as "pause",
+    "resume" or "shutdown on 60". Returns the thread that reads them."""
     def read():
         for line in sys.stdin:
-            cmd = line.strip().lower()
-            if cmd in ("pause", "resume"):
-                set_paused(cmd == "pause")
-            elif cmd == "toggle":
+            words = line.lower().split()
+            if words[:1] in (["pause"], ["resume"]):
+                set_paused(words[0] == "pause")
+            elif words[:1] == ["toggle"]:
                 set_paused(not state["paused"])
+            elif words[:1] == ["shutdown"]:
+                change_shutdown(words[1:])
 
     if sys.stdin is not None:
-        threading.Thread(target=read, daemon=True).start()
+        thread = threading.Thread(target=read, daemon=True)
+        thread.start()
+        return thread
 
 
 def load_rules(rules_path, mode):
@@ -328,6 +363,8 @@ def main(argv=None):
 
     detail = ""
     state["started"] = False
+    # The flags are the choice at Start; the app can change it while it runs.
+    state["shutdown"], state["shutdown_delay"] = args.shutdown, args.shutdown_delay
     try:
         reason = run(args)
     except KeyboardInterrupt:
@@ -353,9 +390,9 @@ def main(argv=None):
         return
     # Start the shutdown first: it returns at once, while the notification can
     # take a few seconds, and the shutdown must not depend on it.
-    shutting = args.shutdown and reason != "setup_error" and shutdown_pc(args.shutdown_delay)
+    shutting = state["shutdown"] and reason != "setup_error" and shutdown_pc(state["shutdown_delay"])
     if not args.no_notify:
-        notify_stop(reason, detail, args.shutdown_delay if shutting else None)
+        notify_stop(reason, detail, state["shutdown_delay"] if shutting else None)
     if reason in ("crash", "setup_error"):
         sys.exit(1)
 
