@@ -1,62 +1,54 @@
 {
   "1": {
-    "name": "Yellow Kagune Ward",
-    "reward": "weapon mods"
-  },
-  "2": {
-    "name": "Common Front",
-    "reward": ""
-  },
-  "3": {
-    "name": "Green Quinque Ward",
-    "reward": "weapon mods"
-  },
-  "4": {
-    "name": "Blue Kagune Ward",
-    "reward": "weapon mods"
-  },
-  "7": {
-    "name": "Red Kagune Ward",
-    "reward": "weapon mods"
-  },
-  "9": {
-    "name": "Red Quinque Ward",
-    "reward": "weapon mods"
-  },
-  "11": {
     "name": "Growth Ward",
     "reward": "character upgrades"
   },
-  "13": {
-    "name": "Blue Quinque Ward",
-    "reward": "weapon mods"
-  },
-  "14": {
-    "name": "Purple Kagune Ward",
-    "reward": "weapon mods"
-  },
-  "17": {
-    "name": "Green Kagune Ward",
-    "reward": "weapon mods"
-  },
-  "18": {
-    "name": "Orange Kagune Ward",
-    "reward": "weapon mods"
-  },
-  "20": {
-    "name": "Yellow Quinque Ward",
-    "reward": "weapon mods"
-  },
-  "21": {
-    "name": "Orange Quinque Ward",
-    "reward": "weapon mods"
-  },
-  "22": {
+  "2": {
     "name": "Gold Ward",
     "reward": "credits"
   },
-  "23": {
+  "3": {
+    "name": "Blue Quinque Ward",
+    "reward": "weapon mods"
+  },
+  "4": {
+    "name": "Purple Kagune Ward",
+    "reward": "weapon mods"
+  },
+  "7": {
+    "name": "Green Kagune Ward",
+    "reward": "weapon mods"
+  },
+  "9": {
+    "name": "Green Quinque Ward",
+    "reward": "weapon mods"
+  },
+  "13": {
     "name": "Purple Quinque Ward",
+    "reward": "weapon mods"
+  },
+  "14": {
+    "name": "Yellow Kagune Ward",
+    "reward": "weapon mods"
+  },
+  "17": {
+    "name": "Blue Kagune Ward",
+    "reward": "weapon mods"
+  },
+  "18": {
+    "name": "Common Front",
+    "reward": ""
+  },
+  "20": {
+    "name": "Red Kagune Ward",
+    "reward": "weapon mods"
+  },
+  "22": {
+    "name": "Red Quinque Ward",
+    "reward": "weapon mods"
+  },
+  "23": {
+    "name": "Yellow Quinque Ward",
     "reward": "weapon mods"
   }
 }

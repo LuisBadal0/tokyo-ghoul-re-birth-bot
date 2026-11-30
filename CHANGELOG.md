@@ -10,6 +10,16 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- The territory wards match the game again after its update, which moved
+  most wards to new numbers. Ward #18 (Common Front) is recognised, where the
+  bot used to mistake it for #13, and every ward has its new name and banner.
+  Now: Red #20 / #22, Yellow #14 / #23, Green #7 / #9, Blue #17 / #3, Purple
+  #4 / #13 (Kagune / Quinque), Growth #1, Gold #2, Common Front #18. If you
+  saved a ward queue or renamed wards, check them: a ward number may now be a
+  different ward. The "One Who Devours" event wards (#11, #21) are not listed.
+
 ## [1.1.0] - 2026-11-29
 
 ### Added
@@ -30,9 +40,6 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ### Fixed
 
-- The bot recognises the territory wards after the game update: ward #18
-  (Orange Kagune Ward) and ward #21 (Orange Quinque Ward) were added to the
-  ward list, and every ward's picture was re-captured from the new screen.
 - If an update cannot even be started, the app says so and offers to retry,
   instead of the Restart button doing nothing.
 - In the rare case an update leaves no exe in place, a note next to it says
