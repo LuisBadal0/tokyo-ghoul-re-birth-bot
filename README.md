@@ -120,6 +120,8 @@ python bot.py --help                     # every option
   The limit is `max_repeats` in `data/rules.json`.
 - None of the queued wards has an active incident, so nothing could be played.
   (Single wards without an incident are skipped and shown as skipped.)
+- None of the queued wards was played because the game changed them (see
+  **Wards** below). Single changed wards are skipped and marked **CHANGED**.
 - The emulator stops answering (10 failed screenshots in a row). If the ADB
   link drops, the bot reconnects by itself first.
 - An error in the bot itself (shown in the log). If the bot process is killed
@@ -151,6 +153,14 @@ mode's next quest). It acts on the first rule whose image is on screen.
   Incident list, scrolls to the next ward (the list is sorted by capture
   rate, so the order changes) and opens its **Details**. It selects the
   difficulty if that one is not lit, then presses **Confirm**.
+- **Changed wards**: the first time a queued ward's screen opens, the bot
+  reads its banner (top right): its colour and its title (Kagune, Quinque,
+  Growth, Gold, Common Front, from `data/wards/titles`). If the banner no
+  longer looks like the saved one *and* its colour or title is not what the
+  ward's name in `wards.json` says, the game has changed that ward: the bot
+  logs what it looks like now, saves the screen in `unknown/`, goes back
+  without pressing **Confirm** and moves on to the next ward. The app marks
+  the ward **CHANGED** and shows a warning at the top.
 
 Known wards are #1, 2, 3, 4, 7, 9, 13, 14, 17, 18, 20, 22, 23 (plus #8, and
 the "One Who Devours" event wards #11 and #21, which are hidden in the app).
@@ -216,6 +226,7 @@ tgbot/                the code
   vision.py             finding template images on the screen
   story.py              story: next episode / chapter
   wards.py              wards: queue, difficulty, Incident list
+  banner.py             reads a ward's banner to notice a changed ward
   capture.py            saves a new template from the screen
   notify.py             Windows notification when the bot stops
   updater.py            signed in-app updates
@@ -225,7 +236,7 @@ data/                 packed into the exe
   rules.json            screens every mode shares
   modes/                story.json, ward.json
   templates/            button images: battle, popups, story, territory
-  wards/                wards.json (names), labels, headers, banners
+  wards/                wards.json (names), labels, headers, banners, titles
   icon.ico              window and exe icon
 packaging/            exe version info, update signing public key
 tests/                offline tests

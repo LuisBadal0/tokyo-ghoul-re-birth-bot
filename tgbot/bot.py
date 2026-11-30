@@ -25,14 +25,12 @@ import threading
 import time
 import traceback
 
-import cv2
-
 from . import paths
 from .common import Finished, log, shutdown_pc
 from .device import Device
 from .notify import notify_stop
 from .story import BOOKS, Story
-from .vision import check, load_templates
+from .vision import check, load_templates, save_unknown
 from .wards import DIFFICULTY_X, Wards
 
 state = {"paused": False, "quit": False,
@@ -116,13 +114,6 @@ def load_rules(rules_path, mode):
     with open(os.path.join(paths.MODES, mode + ".json"), encoding="utf-8") as f:
         cfg["rules"] = cfg["rules"] + json.load(f)["rules"]
     return cfg
-
-
-def save_unknown(screen):
-    os.makedirs(paths.UNKNOWN, exist_ok=True)
-    path = os.path.join(paths.UNKNOWN, time.strftime("%Y%m%d-%H%M%S") + ".png")
-    cv2.imwrite(path, screen)
-    return path
 
 
 def match_rule(screen, rules, templates, default_thr, last_fired):

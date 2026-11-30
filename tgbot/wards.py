@@ -9,6 +9,10 @@ are told apart.
 
 data/wards/wards.json holds what each ward is ("Purple Kagune Ward", ...);
 the app lists only the wards in it, grouped by the colour in that name.
+
+The game can change what a ward is. Before playing a queued ward, the bot
+reads its banner once (tgbot/banner.py); if the ward is no longer what its
+name says, it goes back without pressing Confirm and moves on.
 """
 import json
 import os
@@ -17,9 +21,9 @@ import time
 import cv2
 import numpy as np
 
-from . import paths
+from . import banner, paths
 from .common import Finished, log
-from .vision import best_match, load_numbered
+from .vision import best_match, load_numbered, save_unknown
 
 LIST_TOP, LIST_BOTTOM = 440, 1480  # visible part of the Incident list
 BACK_BUTTON = (60, 1840)
@@ -178,6 +182,12 @@ class Wards:
         self.select_tries = 0
         self.skipped = []  # wards left out: no active incident
         self.names = {n: v.get("name", "") for n, v in load_info().items()}
+        # What each ward should be: the shipped names, not the ones you gave them.
+        self.shipped = {n: v.get("name", "") for n, v in _read(paths.WARD_INFO).items() if isinstance(v, dict)}
+        self.titles = banner.load_titles()
+        self.checked = set()  # wards whose banner was read this session
+        self.changed = []     # wards left out: the game changed them
+        self.finish = None    # the run ends once the bot is back on the Incident list
 
     def _title(self, ward):
         name = self.names.get(ward, "")
@@ -197,16 +207,46 @@ class Wards:
         self.base = cleared
         self.select_tries = 0
         if self.index >= len(self.queue):
+            if self.changed and cleared == 0:
+                log("None of the queued wards was played: the game's wards seem to have changed.")
+                raise Finished("wards_changed")
             if self.skipped and cleared == 0:
                 log("None of the queued wards has an active incident: nothing was played.")
                 raise Finished("no_wards")
-            note = (f" ({len(self.skipped)} skipped, no active incident: "
-                    + ", ".join(f"#{w}" for w in self.skipped) + ")") if self.skipped else ""
-            log("Every ward in the queue is done" + note + ".")
+            notes = []
+            if self.skipped:
+                notes.append(f"{len(self.skipped)} skipped, no active incident: "
+                             + ", ".join(f"#{w}" for w in self.skipped))
+            if self.changed:
+                notes.append(f"{len(self.changed)} skipped, changed in the game: "
+                             + ", ".join(f"#{w}" for w in self.changed))
+            log("Every ward in the queue is done" + (f" ({'; '.join(notes)})" if notes else "") + ".")
             raise Finished("runs")
         log(f"Next: {self._title(self.target['ward'])} x{self.target['runs']}")
 
+    def ward_changed(self, screen, ward):
+        """(changed, what the banner looks like) for `ward`'s screen."""
+        return banner.check(banner.crop(screen), banner.saved_banner(ward), self.shipped.get(ward, ""),
+                            self.titles)
+
+    def _skip_changed(self, screen, cleared, seen):
+        """The ward on screen is not what it should be: never press Confirm on it."""
+        ward = self.target["ward"]
+        log(f"Ward #{ward} is no longer the {self.shipped.get(ward, 'ward it was')} (looks like {seen}): "
+            "the game may have changed its wards. Skipping it.")
+        save_unknown(screen)
+        log("The screen is saved in unknown/.")
+        self.changed.append(ward)
+        try:
+            self._advance(cleared)
+        except Finished as done:
+            self.finish = done  # stop once back on the Incident list
+        label = f"skip_changed_ward_{ward}"
+        return {"tap_at": BACK_BUTTON, "label": label, "name": label}
+
     def ward_screen(self, screen, cleared):
+        if self.finish:
+            raise self.finish
         want = self.difficulty
         if self.queue:
             done = cleared - self.base
@@ -219,6 +259,11 @@ class Wards:
             if on != self.target["ward"]:
                 label = f"leave_ward_{on}"
                 return {"tap_at": BACK_BUTTON, "label": label, "name": label}
+            if on not in self.checked:
+                self.checked.add(on)
+                changed, seen = self.ward_changed(screen, on)
+                if changed:
+                    return self._skip_changed(screen, cleared, seen)
             want = self.target["difficulty"]
 
         if selected_difficulty(screen) != want:
@@ -247,6 +292,8 @@ class Wards:
             log(f"Run {count}/{runs} done" if runs else f"Run {count} done")
 
     def open_ward(self, dev, cleared):
+        if self.finish:
+            raise self.finish
         if not self.queue:
             return {"tap": False}
         ward = self.target["ward"]

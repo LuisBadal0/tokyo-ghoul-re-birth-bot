@@ -1,5 +1,6 @@
 """Finding button images (templates) on a screenshot."""
 import os
+import time
 
 import cv2
 
@@ -68,3 +69,11 @@ def best_match(area, candidates, minimum=0.8):
     scores = {k: cv2.matchTemplate(area, img, cv2.TM_CCOEFF_NORMED).max() for k, img in candidates.items()}
     best = max(scores, key=scores.get) if scores else None
     return best if best is not None and scores[best] > minimum else None
+
+
+def save_unknown(screen):
+    """Keep a screen for you to look at, in unknown/ next to the app."""
+    os.makedirs(paths.UNKNOWN, exist_ok=True)
+    path = os.path.join(paths.UNKNOWN, time.strftime("%Y%m%d-%H%M%S") + ".png")
+    cv2.imwrite(path, screen)
+    return path

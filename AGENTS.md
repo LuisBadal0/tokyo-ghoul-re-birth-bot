@@ -47,7 +47,8 @@ A Windows app that plays the mobile game Tokyo Ghoul: re Birth in BlueStacks:
 it takes screenshots over ADB, matches button images (OpenCV) against rules,
 and taps. `tgbot/app.py` is the Tkinter window; it runs the bot
 (`tgbot/bot.py`) as a child process of the same program and follows its log.
-`tgbot/wards.py` and `tgbot/story.py` play the two modes, `tgbot/device.py`
+`tgbot/wards.py` and `tgbot/story.py` play the two modes (`tgbot/banner.py`
+notices a ward the game changed), `tgbot/device.py`
 talks to BlueStacks, `tgbot/updater.py` installs signed updates,
 `tgbot/release_notes.py` reads the version's `CHANGELOG.md` section for the
 "What's new" window shown once per version, and `tgbot/selftest.py` checks a

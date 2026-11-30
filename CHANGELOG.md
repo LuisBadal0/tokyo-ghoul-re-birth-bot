@@ -10,6 +10,14 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Added
+
+- When the game changes a ward (a different colour or kind behind the same
+  number), the bot notices it from the banner, skips that ward without
+  starting it, and saves the screen in `unknown/`. The app marks the ward
+  **CHANGED** and shows a warning. If none of the queued wards could be
+  played, the bot stops and sends a notification.
+
 ## [1.3.2] - 2026-11-30
 
 ### Fixed

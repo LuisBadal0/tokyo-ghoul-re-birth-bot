@@ -60,6 +60,9 @@ MESSAGES = {
               "Stuck on a screen it does not know, or one where tapping does nothing. "
               "The screen is saved in unknown/."),
     "no_wards": ("Tokyo Ghoul bot stopped", "None of the queued wards has an active incident: nothing was played."),
+    "wards_changed": ("Tokyo Ghoul bot stopped",
+                      "The game's wards seem to have changed: none of the queued wards was played. "
+                      "The screens are saved in unknown/."),
     "setup_error": ("Tokyo Ghoul bot could not start", "Check that BlueStacks is open with the game."),
     "error": ("Tokyo Ghoul bot stopped", "The emulator stopped answering."),
     "stop_rule": ("Tokyo Ghoul bot stopped", "A stop rule was hit. The screen is saved in unknown/."),
