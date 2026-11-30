@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-30
+
 ### Changed
 
 - The ward list is grouped by colour (red, yellow, green, blue, purple, with
