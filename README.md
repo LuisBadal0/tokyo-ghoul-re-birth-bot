@@ -39,10 +39,12 @@ Windows may warn the first time you open it because it is not signed:
 ### Updates
 
 About 20 seconds after it starts, and every few hours, the app looks for a
-new version. To look right away, click **Check for updates** at the top (it
+new version. To look right away, click the **⟳** button at the top right (it
 then shows **Up to date**, or the reason it could not check). When there is a
-new version, the button becomes **Update to vX.Y.Z**. It downloads the update, checks its signature and size, and runs the new
-version's self-test; then **Restart to update** closes the app, checks the
+new version, the button turns into a green download icon with a dot; hold the
+pointer over it to see the version. Click it to download the update; the app
+checks its signature and size, and runs the new
+version's self-test; then **Restart** closes the app, checks the
 file once more, swaps the exe and opens the new version. If anything goes wrong the old version stays, and
 the activity log says why. Updates never touch your `data` folder. The button
 waits while the bot is running: stop it first.

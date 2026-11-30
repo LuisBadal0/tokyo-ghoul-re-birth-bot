@@ -21,7 +21,7 @@ BlueStacks, game or update server.
 ## 2. Start the project
 
 - The window: `python app.py`. It opens "Tokyo Ghoul bot" (960x1000) and is
-  ready when the header shows "Ready · ...". It needs no BlueStacks to open;
+  ready when the line under the title shows the version ("v1.4.0"). It needs no BlueStacks to open;
   without BlueStacks, Start stops with "Could not start: is BlueStacks open?".
 - Do not let a check tap the real game. Drive the window without pressing
   Start, or simulate a run the way the existing checks do: feed the app fake
@@ -39,16 +39,19 @@ BlueStacks, game or update server.
 Main flows, as "do this → expect that":
 
 - Queue wards (click cards) → the Queue panel lists them in order with runs and
-  difficulty; the header says "Ready · N wards queued · M quests".
+  difficulty and the total runs.
 - All runs / All difficulty → every card changes; the panel refreshes once.
 - Fake a run (`Ward #N ...: starting run k/r`, `... runs done`, `Next: Ward #N`)
-  → panel highlights the current ward with runs left; the header shows
-  "Running · Playing Ward #N ..."; `data/progress.json` (the patched copy) has
+  → panel highlights the current ward with runs left; the line under the title
+  shows "● Running · Ward #N ... · done/total" and the thin line under the
+  header fills; `data/progress.json` (the patched copy) has
   the counts.
 - Stop, then Start with the same queue → asks to continue; Yes gives the bot
   only the remaining runs.
-- Pause / Resume (fake "Paused." / "Resumed." lines) → button, status card and
-  panel follow.
+- Pause / Resume (fake "Paused." / "Resumed." lines) → button, the line under
+  the title (amber "Paused") and panel follow.
+- Click the ACTIVITY header → the log folds to one line (its latest entry) and
+  back; the choice is kept in the settings.
 - A stand-in bot that exits without "Stopped (...)" after "Running. F8" → crash
   path: notify and, with the shutdown option, shutdown first (stub
   `shutdown_pc`, `notify_stop`; never shut the PC down for real).

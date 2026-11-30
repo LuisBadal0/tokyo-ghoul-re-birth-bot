@@ -243,6 +243,21 @@ class BookCard(tk.Frame):
         self.configure(highlightbackground=ui.ACCENT if on else ui.BORDER)
 
 
+class NowText:
+    """What the bot is doing right now ("Ward #3 Kanei"), or how the last run
+    ended. The line under the title shows it; configure/cget like a Label."""
+
+    def __init__(self, text=""):
+        self.text = text
+
+    def configure(self, text=None, **_):
+        if text is not None:
+            self.text = text
+
+    def cget(self, _key):
+        return self.text
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -290,7 +305,6 @@ class App(tk.Tk):
         self._build_header()
         self._build_log()
         self._build_footer()
-        self._build_progress()
         self._build_body()
         self._restore()
         self._loading = False
@@ -319,7 +333,7 @@ class App(tk.Tk):
     # ---------- layout ----------
     def _build_header(self):
         top = tk.Frame(self, bg=ui.BG)
-        top.pack(fill="x", padx=24, pady=(18, 4))
+        top.pack(fill="x", padx=24, pady=(18, 0))
         ui.Tile(top, ui.BG).pack(side="left")
         words = tk.Frame(top, bg=ui.BG)
         words.pack(side="left", padx=(14, 0))
@@ -328,21 +342,34 @@ class App(tk.Tk):
         tk.Label(line, text="TOKYO GHOUL", bg=ui.BG, fg=ui.TEXT, font=("Bahnschrift SemiBold", 21)).pack(side="left")
         tk.Label(line, text="re:BIRTH", bg=ui.ACCENT, fg="#ffffff", font=("Bahnschrift SemiBold", 9),
                  padx=6, pady=0).pack(side="left", padx=(10, 0), pady=(6, 0))
-        # What the bot is doing right now, or what Start would do.
-        self.subtitle = tk.Label(words, bg=ui.BG, fg=ui.MUTED, font=ui.font(9), anchor="w")
-        self.subtitle.pack(anchor="w")
+        # The line under the title is the status: what the bot is doing, how
+        # the last run ended, or (when idle) just the version.
+        self.pill = ui.StatusLine(words, ui.BG)
+        self.pill.pack(anchor="w")
+        self.now_lbl = NowText("Not running")
         self.finish_text = ""  # how the last run ended, shown until the next Start
-        tk.Label(line, text=f"v{__version__}", bg=ui.BG, fg=ui.FAINT, font=ui.font(9)).pack(
-            side="left", padx=(8, 0), pady=(6, 0))
-        self.pill = ui.StatusCard(top)
-        self.pill.pack(side="right")
+
         # Always there: checks for a new version on demand, then offers the update.
-        self.update_btn = ui.Button(top, "", self._update_clicked, kind="ghost", size=10, padx=16, pady=8)
-        self.update_btn.pack(side="right", padx=(0, 12))
+        upd = tk.Frame(top, bg=ui.BG)
+        upd.pack(side="right")
+        self.update_note = tk.Label(upd, bg=ui.BG, fg=ui.MUTED, font=ui.font(9))
+        self.update_note.pack(side="left", padx=(0, 8))
+        self.update_btn = ui.IconButton(upd, "\u27f3", self._update_clicked, ui.BG)
+        self.update_btn.pack(side="left")
+        self.restart_btn = ui.Button(upd, "\u21bb  RESTART", self._update_clicked, kind="success", size=10,
+                                     padx=14, pady=6)
+        self._update_tip = ""
+        ui.Tooltip(self.update_btn, lambda: self._update_tip)
+        ui.Tooltip(self.restart_btn, lambda: self._update_tip)
+        self._note_job = None
         self._manual_check = False  # the last check was a click: say how it went
 
+        # A thin progress line across the window, under the header.
+        self.bar = ui.ProgressBar(self, ui.BG, height=3)
+        self.bar.pack(fill="x", pady=(14, 0))
+
         bar = tk.Frame(self, bg=ui.BG)
-        bar.pack(fill="x", padx=24, pady=(10, 6))
+        bar.pack(fill="x", padx=24, pady=(14, 6))
         # Shown under the header when the bot finds a ward the game changed.
         self.changed_bar = tk.Frame(self, bg=ui.PANEL, highlightthickness=1, highlightbackground=ui.AMBER)
         tk.Label(self.changed_bar, text="⚠  The game's wards seem to have changed.", bg=ui.PANEL,
@@ -448,23 +475,6 @@ class App(tk.Tk):
         for v in (self.story_runs, self.book, self.story_diff):
             v.trace_add("write", lambda *a: self.update_summary())
 
-    def _build_progress(self):
-        box = tk.Frame(self, bg=ui.PANEL, highlightthickness=1, highlightbackground=ui.BORDER)
-        box.pack(side="bottom", fill="x", padx=24, pady=(0, 10))
-        inner = tk.Frame(box, bg=ui.PANEL)
-        inner.pack(fill="x", padx=16, pady=12)
-        line = tk.Frame(inner, bg=ui.PANEL)
-        line.pack(fill="x")
-        self.now_lbl = tk.Label(line, text="Not running", bg=ui.PANEL, fg=ui.TEXT, font=ui.font(10, "bold"))
-        self.now_lbl.pack(side="left")
-        self.count_lbl = tk.Label(line, text="", bg=ui.PANEL, fg=ui.MUTED, font=ui.font(10))
-        self.count_lbl.pack(side="right")
-        self.bar = ui.ProgressBar(inner, ui.PANEL)
-        self.bar.pack(fill="x", pady=(8, 6))
-        self.last_lbl = tk.Label(inner, text="F8 pauses the bot, F10 stops it.", bg=ui.PANEL, fg=ui.FAINT,
-                                 font=ui.font(9))
-        self.last_lbl.pack(anchor="w")
-
     def _build_footer(self):
         foot = tk.Frame(self, bg=ui.BG)
         foot.pack(side="bottom", fill="x", padx=24, pady=(0, 12))
@@ -483,29 +493,54 @@ class App(tk.Tk):
         self.stop_btn.set_enabled(False)
         self.pause_btn = ui.Button(foot, self.PAUSE_TEXT, self._pause, kind="ghost", size=11, padx=20, pady=8)
         self.pause_btn.pack(side="right", padx=(0, 10))
+        ui.Tooltip(self.pause_btn, "Pause or resume: F8")
+        ui.Tooltip(self.stop_btn, lambda: "" if self.shutdown_pending and not self.running else "Stop: F10")
         self.pause_btn.set_enabled(False)
         self.paused = False
 
     def _build_log(self):
         box = tk.Frame(self, bg=ui.PANEL, highlightthickness=1, highlightbackground=ui.BORDER)
         box.pack(side="bottom", fill="x", padx=24, pady=(0, 20))
-        head = tk.Frame(box, bg=ui.PANEL)
-        head.pack(fill="x", padx=12, pady=(8, 4))
-        tk.Label(head, text="ACTIVITY", bg=ui.PANEL, fg=ui.FAINT, font=ui.font(8, "bold")).pack(side="left")
+        head = tk.Frame(box, bg=ui.PANEL, cursor="hand2")
+        head.pack(fill="x", padx=12, pady=(8, 6))
+        # Click the header to fold the log to one line (its latest entry) and back.
+        self.log_folded = tk.BooleanVar(value=False)
+        self.log_chevron = tk.Label(head, bg=ui.PANEL, fg=ui.MUTED, font=ui.font(11), width=2, anchor="w",
+                                    cursor="hand2")
+        self.log_chevron.pack(side="left")
+        title = tk.Label(head, text="ACTIVITY", bg=ui.PANEL, fg=ui.FAINT, font=ui.font(8, "bold"), cursor="hand2")
+        title.pack(side="left")
         self.history = []  # every line from the bot; taps are shown only with "Show taps"
         self.show_taps = tk.BooleanVar(value=False)
         ui.Toggle(head, "Show taps", self.show_taps, bg=ui.PANEL).pack(side="right")
+        self.log_last = tk.Label(head, bg=ui.PANEL, fg=ui.MUTED, font=(ui.MONO, 9), anchor="w", cursor="hand2")
+        for w in (head, self.log_chevron, title, self.log_last):
+            w.bind("<Button-1>", lambda e: self.log_folded.set(not self.log_folded.get()))
+            w.bind("<Enter>", lambda e: title.configure(fg=ui.MUTED))
+            w.bind("<Leave>", lambda e: title.configure(fg=ui.FAINT))
+        self.log_folded.trace_add("write", lambda *a: self._fold_log())
         self.show_taps.trace_add("write", lambda *a: self._redraw_log())
         self.log = tk.Text(box, height=9, font=(ui.MONO, 9), bg="#0b0b0f", fg=ui.TEXT, relief="flat",
                            padx=12, pady=8, wrap="word", insertbackground=ui.TEXT, highlightthickness=0,
                            state="disabled", cursor="arrow")
         self.log.pack(fill="both", expand=True)
+        self._fold_log()
         for tag, colour in (("time", ui.FAINT), ("err", ui.ACCENT), ("ok", ui.GREEN), ("ward", ui.BLUE),
                             ("cmd", ui.AMBER), ("act", ui.MUTED), ("msg", ui.TEXT)):
             self.log.tag_configure(tag, foreground=colour)
         self.log.configure(state="normal")
         self.log.insert("end", "The bot's log shows up here when it runs.\n", "time")
         self.log.configure(state="disabled")
+
+    def _fold_log(self):
+        folded = self.log_folded.get()
+        self.log_chevron.configure(text="\u25b8" if folded else "\u25be")
+        if folded:
+            self.log.pack_forget()
+            self.log_last.pack(side="left", fill="x", expand=True, padx=(10, 10))
+        else:
+            self.log_last.pack_forget()
+            self.log.pack(fill="both", expand=True)
 
     # A size change bigger than this is a maximize / restore, not a drag:
     # follow it at once instead of waiting for the drag to pause.
@@ -605,33 +640,28 @@ class App(tk.Tk):
         self._refresh_subtitle()
 
     def _refresh_subtitle(self):
-        """The line under the title: what the bot is doing, how the last run
-        ended, or what Start would do."""
-        if not hasattr(self, "subtitle"):
+        """The line under the title and the progress line under the header:
+        what the bot is doing, how the last run ended, or (idle) the version."""
+        if not hasattr(self, "pill"):
             return
-        sep = "  ·  "
+        sep = "  \u00b7  "
+        done = getattr(self, "done", 0)
         if self.running:
-            now = self.now_lbl.cget("text")
-            if now.startswith("Ward #"):
-                now = "Playing " + now
-            text = ("Paused" if self.paused else "Running") + sep + now
+            parts = [self.now_lbl.cget("text")]
             if self.total:
-                text += sep + f"{getattr(self, 'done', 0)} of {self.total} runs"
+                parts.append(f"{done}/{self.total}")
+            elif done:
+                parts.append(f"{done} quest{'' if done == 1 else 's'}")
+            self.pill.show("Paused" if self.paused else "Running", sep.join(p for p in parts if p))
+            self.bar.set(done / self.total if self.total else 0, ui.AMBER if self.paused else ui.ACCENT)
         elif self.finish_text:
-            text = self.finish_text
-        elif self.mode.get() == "story":
-            n = self._story_runs()
-            text = (f"Ready{sep}Story: {BOOKS[self.book.get()]}, {self.story_diff.get().title()}{sep}"
-                    + (f"{n} quests" if n else "until it is caught up"))
-        elif not self.order:
-            text = "Ready" + sep + "click wards to queue them"
+            word, _, detail = self.finish_text.partition(": ")
+            self.pill.show(word, detail)
+            finished = self.pill.state == "finished"
+            self.bar.set(1 if finished else 0, ui.BLUE if finished else ui.ACCENT)
         else:
-            total = sum(self.cards[n].runs_value() for n in self.order)
-            wards_text = f"{len(self.order)} ward{'' if len(self.order) == 1 else 's'} queued"
-            saved = sum(self._saved_done().values())
-            text = (f"Ready{sep}{wards_text}{sep}"
-                    + (f"{saved} of {total} runs done, Start continues" if saved else f"{total} quests"))
-        self.subtitle.configure(text=text)
+            self.pill.show("", f"v{__version__}")
+            self.bar.set(0)
 
     # ---------- the queue panel (right of the ward list) ----------
     QUEUE_WIDTH = 232
@@ -896,6 +926,7 @@ class App(tk.Tk):
         self.shutdown.set(s.get("shutdown", False))
         self.delay.set(str(s.get("delay", 60)))
         self.seen_version = s.get("seen_version")
+        self.log_folded.set(bool(s.get("activity_folded", False)))
         for n, r in s.get("wards", {}).items():
             card = self.cards.get(int(n))
             if card:
@@ -911,6 +942,7 @@ class App(tk.Tk):
             "story_book": self.book.get(), "story_difficulty": self.story_diff.get(),
             "shutdown": self.shutdown.get(), "delay": self._delay(),
             "order": self.order, "seen_version": self.seen_version,
+            "activity_folded": self.log_folded.get(),
             "wards": {str(n): {"runs": c.runs_value(), "diff": c.diff.get()} for n, c in self.cards.items()},
         }
         try:
@@ -1000,7 +1032,7 @@ class App(tk.Tk):
         proc.wait()
         self.lines.put(("ended", proc))  # which bot ended: an old one must not end a new run
 
-    PAUSE_TEXT, RESUME_TEXT = "❚❚  PAUSE", "▶  RESUME"
+    PAUSE_TEXT, RESUME_TEXT = "\u25ae\u25ae  PAUSE", "▶  RESUME"
 
     def _pause(self):
         """Pause or resume the running bot. It keeps its place in the queue,
@@ -1150,12 +1182,7 @@ class App(tk.Tk):
 
     def _set_count(self, done):
         self.done = done
-        if self.total:
-            self.count_lbl.configure(text=f"{done} / {self.total} quests")
-            self.bar.set(done / self.total)
-        else:
-            self.count_lbl.configure(text=f"{done} quests")
-            self.bar.set(0)
+        self._refresh_subtitle()
 
     def _track(self, line):
         """Update the progress panel from the bot's log lines."""
@@ -1166,10 +1193,8 @@ class App(tk.Tk):
         if m:
             ward, run = int(re.search(r"#(\d+)", m.group(1)).group(1)), int(m.group(3))
             self._ward_progress(ward, run - 1)
-            # The bot counts only this session's runs; show them for the whole ward.
-            q = self.run_queue[self.run_pos] if self.run_queue else None
-            run, of = (q["base"] + run, q["runs"]) if q and q["ward"] == ward else (run, m.group(4))
-            self.now_lbl.configure(text=f"{m.group(1)}  \u00b7  {m.group(2)}  \u00b7  run {run} of {of}")
+            # Its runs are in the queue panel; the header adds the queue's count.
+            self.now_lbl.configure(text=m.group(1))
         elif progress:
             self._ward_progress(int(progress.group(1)), int(progress.group(2)))
         elif nxt:
@@ -1203,11 +1228,8 @@ class App(tk.Tk):
                     q["skipped"] = True
             self.update_summary()
         elif re.search(r"\(score [\d.]+\)$", msg):
-            action = msg.rsplit(" (score", 1)[0].replace("_", " ")
-            self.last_lbl.configure(text=f"Last action: {action}")
             if self.mode.get() == "story" and self.now_lbl.cget("text").startswith("Starting"):
-                self.now_lbl.configure(text=f"Story  ·  {BOOKS[self.book.get()]}  ·  "
-                                            f"{self.story_diff.get().title()}")
+                self.now_lbl.configure(text=f"{BOOKS[self.book.get()]}  ·  {self.story_diff.get().title()}")
         self._refresh_subtitle()
 
     def _ward_changed(self, ward):
@@ -1228,6 +1250,7 @@ class App(tk.Tk):
 
     def _clear_log(self):
         self.history.clear()
+        self.log_last.configure(text="")
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
@@ -1251,8 +1274,12 @@ class App(tk.Tk):
         self.log.insert("end", msg, self._tag(msg))
         self.log.see("end")
         self.log.configure(state="disabled")
+        if msg.strip():  # the folded header shows the latest line
+            self.log_last.configure(text=(stamp + msg.strip().splitlines()[-1]).strip(),
+                                    fg=ui.ACCENT if self._tag(msg) == "err" else ui.MUTED)
 
     def _redraw_log(self):
+        self.log_last.configure(text="")
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
@@ -1299,27 +1326,52 @@ class App(tk.Tk):
     def _show_update(self):
         u = self.updater
         version = u.release["version"] if u.release else ""
-        text, enabled, colour = {
-            "idle": ("⟳  CHECK FOR UPDATES", True, ui.TEXT),
-            "checking": ("CHECKING…", False, ui.TEXT),
-            "current": ("✓  UP TO DATE", True, ui.TEXT),
-            "available": (f"↑  UPDATE TO v{version}", True, ui.GREEN),
-            "downloading": (f"DOWNLOADING  {int(u.progress * 100)}%", False, ui.TEXT),
-            "verifying": ("CHECKING UPDATE…", False, ui.TEXT),
-            "ready": ("↻  RESTART TO UPDATE", True, ui.GREEN),
-            "failed": ("UPDATE FAILED · RETRY", True, ui.ACCENT),
+        # (symbol colour, green dot, clickable, note beside it, tooltip)
+        fg, badge, enabled, note, tip = {
+            "idle": (ui.MUTED, False, True, "", f"v{__version__}: check for updates"),
+            "checking": (ui.MUTED, False, False, "Checking\u2026", "Checking for updates\u2026"),
+            "current": (ui.MUTED, False, True, "", f"v{__version__} is up to date. Click to check again."),
+            "available": (ui.GREEN, True, True, "", f"v{version} is available. Click to install it."),
+            "downloading": (ui.MUTED, False, False, f"Downloading {int(u.progress * 100)}%",
+                            f"Downloading v{version}"),
+            "verifying": (ui.MUTED, False, False, "Checking update\u2026", f"Checking v{version}"),
+            "ready": (ui.GREEN, False, True, "", f"v{version} is ready: restart to finish updating."),
+            "failed": (ui.ACCENT, False, True, "Update failed", f"Update failed: {u.error}. Click to retry."),
         }[u.state]
         if self._manual_check and u.state == "current":
             self._manual_check = False
             self._write(f"You have the latest version (v{__version__}).\n")
+            self._flash_note("\u2713  Up to date")
+        elif not self._note_job or note:
+            self._set_note(note, ui.ACCENT if u.state == "failed" else ui.MUTED)
         if u.state in ("available", "failed", "ready") and getattr(self, "_update_said", None) != (u.state, version):
             self._update_said = (u.state, version)
-            self._write({"available": f"Version {version} is available: click Update to install it.\n",
+            self._write({"available": f"Version {version} is available: click the update button "
+                                      "(top right) to install it.\n",
                          "ready": f"Version {version} is ready: click Restart to update.\n",
                          "failed": f"Update: {u.error}\n"}[u.state])
-        self.update_btn.configure(text=text)
-        self.update_btn.fg = colour
-        self.update_btn.set_enabled(enabled)
+        self._update_tip = tip
+        if u.state == "ready":
+            self.update_btn.pack_forget()
+            self.restart_btn.pack(side="left")
+        else:
+            self.restart_btn.pack_forget()
+            self.update_btn.pack(side="left")
+            # A download icon once there is an update to fetch; otherwise "check again".
+            fetch = u.state in ("available", "downloading", "verifying") or (u.state == "failed" and u.release)
+            self.update_btn.set(glyph=ui.IconButton.DOWNLOAD if fetch else "⟳", fg=fg, badge=badge,
+                                enabled=enabled)
+
+    def _set_note(self, text, colour):
+        if self._note_job:
+            self.after_cancel(self._note_job)
+            self._note_job = None
+        self.update_note.configure(text=text, fg=colour)
+
+    def _flash_note(self, text):
+        """A note beside the update button that goes away by itself."""
+        self._set_note(text, ui.GREEN)
+        self._note_job = self.after(2500, lambda: self._set_note("", ui.MUTED))
 
     def _update_clicked(self):
         u = self.updater

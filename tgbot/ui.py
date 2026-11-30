@@ -97,6 +97,7 @@ class Button(tk.Label):
         "primary": (ACCENT, ACCENT_HOVER, "#ffffff"),
         "ghost": (CARD, CARD_HOVER, TEXT),
         "subtle": (PANEL, CARD, MUTED),
+        "success": (GREEN, "#52dca0", BG),
     }
 
     def __init__(self, master, text, command, kind="primary", size=10, **kw):
@@ -226,10 +227,12 @@ class ProgressBar(tk.Canvas):
     def __init__(self, master, bg, height=6):
         super().__init__(master, height=height, bg=bg, highlightthickness=0)
         self.fraction = 0.0
+        self.colour = ACCENT
         self.bind("<Configure>", lambda e: self.draw())
 
-    def set(self, fraction):
+    def set(self, fraction, colour=None):
         self.fraction = max(0.0, min(1.0, fraction))
+        self.colour = colour or self.colour
         self.draw()
 
     def draw(self):
@@ -237,7 +240,7 @@ class ProgressBar(tk.Canvas):
         self.delete("all")
         self.create_rectangle(0, 0, w, h, fill=BORDER, outline="")
         if self.fraction > 0:
-            self.create_rectangle(0, 0, max(h, w * self.fraction), h, fill=ACCENT, outline="")
+            self.create_rectangle(0, 0, max(h, w * self.fraction), h, fill=self.colour, outline="")
 
 
 class Tile(tk.Canvas):
@@ -256,25 +259,118 @@ class Tile(tk.Canvas):
         self.create_text(s / 2, s / 2 - 2, text="喰", fill="#ffffff", font=("Yu Gothic UI", 20, "bold"))
 
 
-class StatusCard(tk.Frame):
-    """Status in the header: a small card with a coloured edge, a STATUS
-    label and the state (IDLE / RUNNING / PAUSED / FINISHED / ERROR)."""
+class StatusLine(tk.Frame):
+    """The line under the title: a coloured dot, a bold word and a few words
+    after it ("● Running · Ward #3 Kanei · 4/12"). set(state) picks the colour;
+    show(word, detail) the words. Without a word it shows only the detail, dimmed."""
 
     COLOURS = {"idle": MUTED, "running": GREEN, "paused": AMBER, "finished": BLUE, "error": ACCENT}
 
-    def __init__(self, master):
-        super().__init__(master, bg=CARD, highlightthickness=1, highlightbackground=BORDER)
-        self.edge = tk.Frame(self, width=4, bg=MUTED)
-        self.edge.pack(side="left", fill="y")
-        inner = tk.Frame(self, bg=CARD)
-        inner.pack(side="left", padx=(10, 14), pady=5)
-        tk.Label(inner, text="STATUS", bg=CARD, fg=FAINT, font=font(7, "bold")).pack(anchor="w")
-        self.word = tk.Label(inner, bg=CARD, font=("Segoe UI Semibold", 11), width=9, anchor="w")
-        self.word.pack(anchor="w")
-        self.set("idle")
+    def __init__(self, master, bg):
+        super().__init__(master, bg=bg)
+        self.state = "idle"
+        self.dot = tk.Canvas(self, width=10, height=10, bg=bg, highlightthickness=0)
+        self.word = tk.Label(self, bg=bg, font=font(9, "bold"), padx=0)
+        self.detail = tk.Label(self, bg=bg, fg=MUTED, font=font(9), padx=0, anchor="w")
+        self.show("", "")
 
     def set(self, state):
-        colour = self.COLOURS[state]
-        self.word.configure(text=state.upper(), fg=colour)
-        self.edge.configure(bg=colour)
-        self.configure(highlightbackground=colour if state in ("running", "error") else BORDER)
+        self.state = state
+
+    def show(self, word, detail):
+        colour = self.COLOURS[self.state]
+        for w in (self.dot, self.word, self.detail):
+            w.pack_forget()
+        if word:
+            self.dot.delete("all")
+            self.dot.create_oval(1, 1, 9, 9, fill=colour, outline="")
+            self.dot.pack(side="left", padx=(0, 6), pady=(2, 0))
+            self.word.configure(text=word, fg=colour)
+            self.word.pack(side="left")
+        self.detail.configure(text=(f"  ·  {detail}" if word and detail else detail),
+                              fg=MUTED if word else FAINT)
+        self.detail.pack(side="left")
+
+
+class Tooltip:
+    """A small note shown under a widget while the pointer rests on it.
+    text: a string, or a function that returns the current one."""
+
+    def __init__(self, widget, text):
+        self.widget, self.text, self.tip, self.job = widget, text, None, None
+        widget.bind("<Enter>", self._later, add="+")
+        widget.bind("<Leave>", self._hide, add="+")
+        widget.bind("<Button-1>", self._hide, add="+")
+
+    def _later(self, _=None):
+        self.job = self.widget.after(450, self._show)
+
+    def _show(self):
+        text = self.text() if callable(self.text) else self.text
+        if not text:
+            return
+        self.tip = tk.Toplevel(self.widget)
+        self.tip.wm_overrideredirect(True)
+        tk.Label(self.tip, text=text, bg=CARD, fg=TEXT, font=font(9), padx=8, pady=4,
+                 highlightthickness=1, highlightbackground=BORDER).pack()
+        self.tip.update_idletasks()
+        x = self.widget.winfo_rootx() + self.widget.winfo_width() - self.tip.winfo_width()
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
+        self.tip.wm_geometry(f"+{x}+{y}")
+
+    def _hide(self, _=None):
+        if self.job:
+            self.widget.after_cancel(self.job)
+            self.job = None
+        if self.tip:
+            self.tip.destroy()
+            self.tip = None
+
+
+class IconButton(tk.Canvas):
+    """A small square button with one symbol, and an optional green dot in
+    its corner (e.g. an update is waiting)."""
+
+    SIZE = 34
+    DOWNLOAD = "download"  # glyph drawn as a download icon instead of a character
+
+    def __init__(self, master, glyph, command, bg):
+        s = self.SIZE
+        super().__init__(master, width=s, height=s, bg=bg, highlightthickness=0, cursor="hand2")
+        self.bg, self.glyph, self.command = bg, glyph, command
+        self.fg, self.badge, self.enabled, self.hover = MUTED, False, True, False
+        self.bind("<Enter>", lambda e: self._hover(True))
+        self.bind("<Leave>", lambda e: self._hover(False))
+        self.bind("<Button-1>", lambda e: self.enabled and self.command())
+        self.draw()
+
+    def _hover(self, on):
+        self.hover = on
+        self.draw()
+
+    def set(self, glyph=None, fg=None, badge=None, enabled=None):
+        if glyph is not None:
+            self.glyph = glyph
+        if fg is not None:
+            self.fg = fg
+        if badge is not None:
+            self.badge = badge
+        if enabled is not None:
+            self.enabled = enabled
+            self.configure(cursor="hand2" if enabled else "arrow")
+        self.draw()
+
+    def draw(self):
+        s = self.SIZE
+        self.delete("all")
+        hot = self.hover and self.enabled
+        self.create_rectangle(1, 3, s - 4, s - 2, fill=CARD_HOVER if hot else CARD, outline=BORDER)
+        fg = (TEXT if hot and self.fg == MUTED else self.fg) if self.enabled else FAINT
+        cx, cy = (s - 3) / 2, (s + 1) / 2
+        if self.glyph == self.DOWNLOAD:  # drawn: an arrow down onto a tray
+            self.create_line(cx, cy - 8, cx, cy + 3, fill=fg, width=2, arrow="last", arrowshape=(7, 7, 4))
+            self.create_line(cx - 7, cy + 4, cx - 7, cy + 7, cx + 7, cy + 7, cx + 7, cy + 4, fill=fg, width=2)
+        else:
+            self.create_text(cx, cy, text=self.glyph, fill=fg, font=font(12, "bold"))
+        if self.badge:
+            self.create_oval(s - 11, 0, s - 1, 10, fill=GREEN, outline=self.bg, width=2)
