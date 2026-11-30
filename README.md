@@ -52,7 +52,9 @@ Double-click **`TokyoGhoulBot.exe`** (or run `python app.py` from the source).
 
 1. Have the game open on any screen with the bottom menu (Territory, Story,
    Team, ...). The bot taps **Story** or **Territory** itself.
-2. In **Territory wards**, click the wards to queue them, in the order to
+2. In **Territory wards** the wards are grouped by colour (red, yellow,
+   green, blue, purple; Kagune before Quinque), with Common Front, Growth and
+   Gold at the end. Click the wards to queue them, in the order to
    play them (the red badge shows the order), and set **runs** and the
    difficulty (C, B or A) on each card. To give every ward the same runs,
    type the number in **All runs** above the list and press **Set all**;

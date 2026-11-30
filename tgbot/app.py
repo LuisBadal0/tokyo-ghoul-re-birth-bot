@@ -293,7 +293,7 @@ class App(tk.Tk):
         # Each card is its own item on the canvas (not one tall frame holding
         # them all), so Tk hides the cards scrolled out of view, and only
         # the visible ones are redrawn when the window is restored or resized.
-        for n in sorted(self.info):
+        for n in wards.by_colour(self.info):
             self.cards[n] = WardCard(self.canvas, self, n, self.info[n])
         self.update_idletasks()  # card heights
         y = 0
