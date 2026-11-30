@@ -10,6 +10,11 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Added
+
+- If BlueStacks is not set to 1080x1920 (portrait), the bot stops at Start and
+  says so, with the size it found. Before, it ran and found nothing.
+
 ## [1.3.2] - 2026-11-30
 
 ### Fixed
