@@ -12,6 +12,11 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ### Added
 
+- When the game changes a ward (a different colour or kind behind the same
+  number), the bot notices it from the banner, skips that ward without
+  starting it, and saves the screen in `unknown/`. The app marks the ward
+  **CHANGED** and shows a warning. If none of the queued wards could be
+  played, the bot stops and sends a notification.
 - If BlueStacks is not set to 1080x1920 (portrait), the bot stops at Start and
   says so, with the size it found. Before, it ran and found nothing.
 - In battle, the bot turns **Auto** on when it is off. Before, a battle with

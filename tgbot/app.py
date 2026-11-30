@@ -126,8 +126,14 @@ class WardCard(tk.Frame):
 
         text = tk.Frame(body, bg=ui.CARD, cursor="hand2")
         text.grid(row=0, column=2, sticky="w")
-        num = tk.Label(text, text=f"WARD #{number}", bg=ui.CARD, fg=ui.ACCENT, font=ui.font(8, "bold"), cursor="hand2")
-        num.pack(anchor="w")
+        numrow = tk.Frame(text, bg=ui.CARD, cursor="hand2")
+        numrow.pack(anchor="w")
+        num = tk.Label(numrow, text=f"WARD #{number}", bg=ui.CARD, fg=ui.ACCENT, font=ui.font(8, "bold"),
+                       cursor="hand2")
+        num.pack(side="left")
+        # Shown when the bot found this ward is no longer what its name says.
+        self.changed_lbl = tk.Label(numrow, text="CHANGED", bg=ui.CARD, fg=ui.AMBER, font=ui.font(8, "bold"),
+                                    cursor="hand2")
         self.entry = tk.Entry(text, textvariable=self.name, width=17, font=ui.font(11, "bold"), bg=ui.CARD,
                               fg=ui.TEXT, insertbackground=ui.TEXT, relief="flat", highlightthickness=1,
                               highlightbackground=ui.CARD, highlightcolor=ui.ACCENT)
@@ -153,9 +159,9 @@ class WardCard(tk.Frame):
         diff_lbl.pack(anchor="w")
         ui.Segmented(diff_box, [("C", "C"), ("B", "B"), ("A", "A")], self.diff, small=True).pack(pady=(3, 0))
 
-        self.paintable = [self, self.strip, body, self.badge, banner, text, num, rew,
+        self.paintable = [self, self.strip, body, self.badge, banner, text, numrow, num, self.changed_lbl, rew,
                           runs_box, runs_lbl, diff_box, diff_lbl]
-        for w in (self, body, self.badge, banner, text, num, rew):
+        for w in (self, body, self.badge, banner, text, numrow, num, self.changed_lbl, rew):
             w.bind("<Button-1>", lambda e: app.toggle(self.number))
         for w in self.paintable + [self.entry]:
             w.bind("<Enter>", self._enter, add="+")
@@ -179,6 +185,13 @@ class WardCard(tk.Frame):
         self.selected = position is not None
         self.badge.set(position)
         self._paint()
+
+    def set_changed(self, changed):
+        """Mark the ward as changed in the game (or clear the mark)."""
+        if changed:
+            self.changed_lbl.pack(side="left", padx=(8, 0))
+        else:
+            self.changed_lbl.pack_forget()
 
     def _paint(self):
         if self.selected:
@@ -330,6 +343,13 @@ class App(tk.Tk):
 
         bar = tk.Frame(self, bg=ui.BG)
         bar.pack(fill="x", padx=24, pady=(10, 6))
+        # Shown under the header when the bot finds a ward the game changed.
+        self.changed_bar = tk.Frame(self, bg=ui.PANEL, highlightthickness=1, highlightbackground=ui.AMBER)
+        tk.Label(self.changed_bar, text="⚠  The game's wards seem to have changed.", bg=ui.PANEL,
+                 fg=ui.AMBER, font=ui.font(10, "bold"), anchor="w").pack(side="left", padx=12, pady=8)
+        tk.Label(self.changed_bar, text="Wards marked CHANGED are skipped. Their screens are saved in unknown/.",
+                 bg=ui.PANEL, fg=ui.MUTED, font=ui.font(9), anchor="w").pack(side="left", pady=8)
+        self._mode_bar = bar
         self.mode_switch = ui.Segmented(bar, [("wards", "Territory wards"), ("story", "Story")], self.mode,
                                         command=self._mode_changed)
         self.mode_switch.pack(side="left")
@@ -763,7 +783,8 @@ class App(tk.Tk):
                  anchor="w").pack(fill="x", padx=12, pady=(6, 6))
 
     def _queue_row(self, pos, ward, runs, diff, done, is_now, skipped=False):
-        skipped = skipped and done < runs  # left out: no active incident
+        changed = skipped == "changed" and done < runs  # left out: the game changed it
+        skipped = skipped and done < runs  # left out: no active incident, or changed
         finished = done >= runs or skipped
         bg = ui.CARD_ON if is_now else ui.PANEL
         row = tk.Frame(self.queue_rows, bg=bg)
@@ -779,7 +800,7 @@ class App(tk.Tk):
         sub = f"{diff}  \u00b7  {done} / {runs}" if done or is_now else f"{diff}  \u00b7  {runs} run{'' if runs == 1 else 's'}"
         tk.Label(inner, text=sub, bg=bg, fg=ui.FAINT if finished else ui.MUTED, font=ui.font(9),
                  anchor="w").grid(row=1, column=1, sticky="w")
-        right = "skipped" if skipped else "done" if finished else (f"{runs - done} left" if is_now or done else "")
+        right = "changed" if changed else "skipped" if skipped else "done" if finished else (f"{runs - done} left" if is_now or done else "")
         tk.Label(inner, text=right, bg=bg, fg=ui.FAINT if finished else ui.MUTED,
                  font=ui.font(9)).grid(row=0, column=2, sticky="ne")
         if is_now and not finished:
@@ -951,6 +972,7 @@ class App(tk.Tk):
             # A shutdown from the last run is counting down: you are here and
             # starting again, so it must not turn the PC off mid-run.
             self._cancel_shutdown()
+        self._clear_changed()  # this run reads the banners again
         self._write("> bot " + " ".join(cmd[cmd.index("--control") + 1:]) + "\n")
         self.stop_reason = None
         self.error_detail = ""  # the bot's "Error: ..." line, if it could not start
@@ -1095,6 +1117,7 @@ class App(tk.Tk):
             "error": ("error", "Stopped: the emulator stopped answering"),
             "stop_rule": ("error", "Stopped: a stop rule was hit"),
             "no_wards": ("error", "Stopped: none of the queued wards has an active incident"),
+            "wards_changed": ("error", "Stopped: the game's wards changed"),
             "setup_error": ("error", "Could not start: is BlueStacks open? (see the log)"),
             "crash": ("error", "Stopped: the bot hit an error (see the log)"),
         }.get(reason, ("idle", "Stopped"))
@@ -1171,6 +1194,8 @@ class App(tk.Tk):
             self._set_shutdown_pending(True)
         elif msg.startswith("Pause/Resume is not available"):
             self.pause_btn.set_enabled(False)
+        elif re.match(r"Ward #(\d+) is no longer the ", msg):
+            self._ward_changed(int(re.match(r"Ward #(\d+)", msg).group(1)))
         elif re.match(r"Ward #(\d+) is not in the Incident list", msg):
             ward = int(re.match(r"Ward #(\d+)", msg).group(1))
             for q in self.run_queue:
@@ -1184,6 +1209,22 @@ class App(tk.Tk):
                 self.now_lbl.configure(text=f"Story  ·  {BOOKS[self.book.get()]}  ·  "
                                             f"{self.story_diff.get().title()}")
         self._refresh_subtitle()
+
+    def _ward_changed(self, ward):
+        """The bot skipped `ward`: the game changed it."""
+        if ward in self.cards:
+            self.cards[ward].set_changed(True)
+        for q in self.run_queue:
+            if q["ward"] == ward:
+                q["skipped"] = "changed"
+        if not self.changed_bar.winfo_ismapped():
+            self.changed_bar.pack(fill="x", padx=24, pady=(0, 6), after=self._mode_bar)
+        self.update_summary()
+
+    def _clear_changed(self):
+        for card in self.cards.values():
+            card.set_changed(False)
+        self.changed_bar.pack_forget()
 
     def _clear_log(self):
         self.history.clear()
