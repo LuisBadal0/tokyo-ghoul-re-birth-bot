@@ -186,12 +186,25 @@ def download(release, target, progress=lambda done, total: None, cancelled=lambd
         partial.unlink(missing_ok=True)
 
 
+def fresh_environment(extra=None):
+    """This process's environment for starting another exe, without what the
+    one-file exe set up for its own Python (_PYI_*, _MEIPASS2). Started with
+    those, an exe at the same path takes itself for this app's child and loads
+    Python from this app's temporary folder, which is deleted when the app
+    exits: "Failed to load Python DLL ... _MEI...\\python313.dll"."""
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("_PYI_", "_MEIPASS"))}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"  # and tell the new exe to start afresh
+    env.update(extra or {})
+    return env
+
+
 def self_test(exe, version, run=subprocess.run):
     """The new exe must start, pass its offline checks and report its version."""
     with tempfile.TemporaryDirectory() as folder:
         report = Path(folder) / "self-test.json"
         try:
-            result = run([str(exe), "--self-test", str(report)], timeout=180, creationflags=NO_WINDOW)
+            result = run([str(exe), "--self-test", str(report)], timeout=180, creationflags=NO_WINDOW,
+                         env=fresh_environment())
             outcome = json.loads(report.read_text(encoding="utf-8"))
         except (OSError, ValueError, subprocess.TimeoutExpired):
             outcome, result = {}, None
@@ -307,8 +320,8 @@ def launch_helper(exe, version, sha256, folder=None, pid=None, parent=None, pope
     (folder / "result.json").unlink(missing_ok=True)
     if parent is None and getattr(sys, "frozen", False):
         parent = os.getppid()  # the one-file exe's launcher, which also holds the file
-    environment = {
-        **os.environ,
+    # The helper starts the new exe (or the old one again) after this app exits.
+    environment = fresh_environment({
         "UPDATE_PID": str(pid or os.getpid()),
         "UPDATE_CURRENT": str(exe),
         "UPDATE_STAGED": str(staged(exe)),
@@ -319,7 +332,7 @@ def launch_helper(exe, version, sha256, folder=None, pid=None, parent=None, pope
         "UPDATE_SHA256": sha256,
         **({"UPDATE_PARENT": str(parent)} if parent else {}),
         **(extra or {}),
-    }
+    })
     flags = NO_WINDOW | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     comspec = os.environ.get("ComSpec", "cmd.exe")
     return popen([comspec, "/d", "/c", ".\\" + script.name], cwd=str(folder), env=environment,
