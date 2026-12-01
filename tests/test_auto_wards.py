@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import cv2
 import numpy as np
 
 from tgbot import banner, paths, scan, wards
@@ -102,6 +103,31 @@ class NameTests(unittest.TestCase):
     def test_a_banner_without_a_ward_title_has_no_name(self):
         self.assertIsNone(banner.name_for("red", None))   # "One Who Devours"
         self.assertIsNone(banner.name_for(None, "kagune"))
+
+
+class ListReadingTests(unittest.TestCase):
+    """A row is a known ward only when its label is that ward's own: the real
+    "#5" (cut from the game's Incident list) scores 0.90 against the saved
+    "#8", and was taken for #8, so a scan skipped ward #5 as seen."""
+
+    LABEL_5 = cv2.imread(os.path.join(os.path.dirname(__file__), "fixtures", "ward_label_5.png"))
+
+    def test_a_ward_with_no_saved_label_is_not_taken_for_a_look_alike(self):
+        screen = incident_screen([LABELS[8], self.LABEL_5, LABELS[3]])
+        rows = wards.list_rows(screen, TEMPLATES["incident_details"], LABELS)
+        self.assertEqual([ward for _, ward, _ in rows], [8, None, 3])
+
+    def test_a_run_never_opens_it_for_the_look_alike(self):
+        screen = incident_screen([self.LABEL_5])
+        self.assertEqual(wards.visible_wards(screen, TEMPLATES["incident_details"], LABELS), {})
+
+    def test_every_saved_label_still_reads_as_its_ward(self):
+        screen_rows = sorted(LABELS)
+        for start in range(0, len(screen_rows), 5):
+            numbers = screen_rows[start:start + 5]
+            rows = wards.list_rows(incident_screen([LABELS[n] for n in numbers]), TEMPLATES["incident_details"],
+                                   LABELS)
+            self.assertEqual([ward for _, ward, _ in rows], numbers)
 
 
 class DuringARunTests(ExeFolders):

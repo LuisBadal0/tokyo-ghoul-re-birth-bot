@@ -182,6 +182,10 @@ def details_rows(screen, details_tpl):
 
 
 LABEL_W, LABEL_H = 115, 50  # a saved "#NN" label
+# A row is a ward only when its own label matches: on the game's list that
+# scores 0.995 or more, while a ward with no saved label scores up to 0.93
+# against a look-alike ("#5" against "#8": 0.90, "#8" against "#3": 0.93).
+SAME_LABEL = 0.97
 
 
 def list_rows(screen, details_tpl, labels):
@@ -193,7 +197,7 @@ def list_rows(screen, details_tpl, labels):
         if dy - 80 < LIST_TOP or dy + 15 > LIST_BOTTOM:
             continue  # label cut off at the edge of the list
         area = screen[dy - 80:dy + 10, 70:205]
-        ward = best_match(area, labels)
+        ward = best_match(area, labels, SAME_LABEL)
         where = None
         if ward is not None:
             _, _, _, where = cv2.minMaxLoc(cv2.matchTemplate(area, labels[ward], cv2.TM_CCOEFF_NORMED))
@@ -214,7 +218,7 @@ def visible_wards(screen, details_tpl, labels):
     for dy in details_rows(screen, details_tpl):
         if dy - 80 < LIST_TOP or dy + 15 > LIST_BOTTOM:
             continue  # label cut off at the edge of the list
-        ward = best_match(screen[dy - 80:dy + 10, 70:205], labels)
+        ward = best_match(screen[dy - 80:dy + 10, 70:205], labels, SAME_LABEL)
         if ward is not None:
             found[ward] = (795, dy)
     return found
