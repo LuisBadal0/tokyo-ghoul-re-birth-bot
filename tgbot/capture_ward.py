@@ -23,9 +23,10 @@ where the bot reads them:
 A new ward needs a name. --screen reads a saved 1080x1920 screenshot (such as
 one in unknown/) instead of the emulator.
 
-Everything goes in your data/wards folder (next to the exe; run from source,
-the project's data/wards and its wards.json), where it wins over the shipped
-pictures and is kept across updates. The exe keeps names in captured.json.
+Everything goes in your wards folder (data/updated-wards next to the exe, with
+names in captured.json; run from source, the project's data/wards and its
+wards.json), where it wins over the shipped pictures and is kept across
+updates.
 
 A banner that is another ward's saved banner is refused: that is usually an
 event (such as "One Who Devours") using the ward for a while. --force saves it

@@ -39,10 +39,12 @@ WARD_EVENTS = os.path.join(WARDS, "events")       # event banners, named: "One W
 USER_DATA = os.path.join(ROOT, "data")
 SETTINGS = os.path.join(USER_DATA, "app_settings.json")    # the app's last choices
 PROGRESS = os.path.join(USER_DATA, "progress.json")        # runs done in the ward queue, to continue
-USER_WARDS = os.path.join(USER_DATA, "wards")
 # Wards the bot updated from the game (a scan, or a run): what each is now
-# (name, reward) and its pictures. They win over the shipped ones. Run from
-# source these are the shipped files themselves.
+# (name, reward) and its pictures. They win over the shipped ones. The exe
+# keeps them in data/updated-wards, never in a data/wards folder: next to an
+# exe built in the project folder, that is the shipped one. Run from source
+# they are the shipped files themselves, to commit.
+USER_WARDS = os.path.join(USER_DATA, "updated-wards") if FROZEN else WARDS
 USER_WARD_CAPTURED = os.path.join(USER_WARDS, "captured.json")
 USER_WARD_LABELS = os.path.join(USER_WARDS, "labels")
 USER_WARD_HEADERS = os.path.join(USER_WARDS, "headers")

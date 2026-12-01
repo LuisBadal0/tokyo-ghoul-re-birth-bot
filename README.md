@@ -234,9 +234,9 @@ has had a 5 or a 6 so far: the first one is left alone (its screen saved in
 finds it is a normal ward again. To name a new event, add its banner to
 `data/wards/events` as `<Event name> - <subtitle>.png` (`-` stands for `:`).
 
-What the bot updates goes in `data/wards` next to the exe (`captured.json`
-and the pictures), is kept across app updates and wins over the wards the app
-ships.
+What the bot updates goes in `data/updated-wards` next to the exe
+(`captured.json` and the pictures), is kept across app updates and wins over
+the wards the app ships.
 
 For developers, from the source folder: `python bot.py --mode scan` runs a
 scan, and it (or a run) writes to the project's own `data/wards`, to commit.

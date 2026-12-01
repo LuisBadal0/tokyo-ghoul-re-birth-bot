@@ -92,10 +92,11 @@ version's format, and that `CHANGELOG.md` has a dated section for it.
   player name: never commit them or put them in an issue or pull request.
 - Data the app ships (rules, images, ward names) is under `data/` and is packed
   into the exe. Files the person changes (`data/app_settings.json`,
-  `data/progress.json`, and wards the bot updated: `data/wards/captured.json`
-  and pictures in `data/wards/`) are written
-  next to the exe and are never committed. Run from source, updated wards go
-  into the shipped `data/wards` itself, to commit on purpose.
+  `data/progress.json`, and wards the bot updated in `data/updated-wards/`)
+  are written next to the exe and are never committed. The exe never writes
+  into `data/wards`, which next to an exe built in the project folder is the
+  shipped one. Run from source, updated wards go into the shipped `data/wards`
+  itself, to commit on purpose.
 - After changing `tgbot/app.py`, `tgbot/ui.py` or anything the exe packs,
   rebuild with `build.bat` and run the self-test before saying a change is done.
 - Updates: a release publishes `TokyoGhoulBot-<version>-Windows-x64.exe`,

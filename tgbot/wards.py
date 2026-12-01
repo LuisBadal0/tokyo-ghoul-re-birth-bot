@@ -51,7 +51,7 @@ def game_info():
     game. The shipped wards, with the ones you captured from the game added
     or put in their place."""
     info = _read(paths.WARD_INFO)
-    if not paths.same(paths.USER_WARD_CAPTURED, paths.WARD_INFO):
+    if not paths.same(paths.USER_WARDS, paths.WARDS):  # from source, wards.json itself is updated
         for n, captured in _read(paths.USER_WARD_CAPTURED).items():
             if isinstance(captured, dict) and captured.get("name"):
                 info[n] = dict(info.get(n, {}), **captured)
