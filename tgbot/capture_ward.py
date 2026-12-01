@@ -147,6 +147,9 @@ def update_info(ward, name, reward):
     entry = dict(info.get(key) or known or {})
     if not entry and not name:
         raise _new_ward(ward)
+    entry.pop("gone", None)  # a ward removed once, found again
+    if not entry.get("name") and not name:
+        raise _new_ward(ward)
     if name:
         entry["name"] = name
     if reward is not None:
@@ -159,6 +162,27 @@ def update_info(ward, name, reward):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(ordered, indent=2, ensure_ascii=False))
     return f"{done} #{ward} \"{entry['name']}\" in {_shown(path)}"
+
+
+def forget(ward):
+    """Take `ward` off the list the app shows: the game no longer has it. Its
+    pictures stay, so it is still told apart and comes back if found again.
+    Run from source it leaves wards.json; the exe marks it gone in
+    captured.json (the shipped wards are inside the exe)."""
+    path = info_file()
+    try:
+        with open(path, encoding="utf-8") as f:
+            info = json.load(f)
+    except FileNotFoundError:
+        info = {}
+    if paths.same(path, paths.WARD_INFO):
+        info.pop(str(ward), None)
+    else:
+        info[str(ward)] = {"gone": True}
+    ordered = {k: info[k] for k in sorted(info, key=int)}
+    paths.ensure_folder(path)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(ordered, indent=2, ensure_ascii=False))
 
 
 # ---------- putting it together ----------

@@ -67,6 +67,13 @@ class ExeFolders(unittest.TestCase):
         with open(paths.USER_WARD_CAPTURED, encoding="utf-8") as f:
             return json.load(f)
 
+    def saved(self):
+        """The wards added or updated, without the ones marked gone: a test
+        list shows only the rows it is about, so a scan removes the rest."""
+        if not os.path.exists(paths.USER_WARD_CAPTURED):
+            return {}
+        return {k: v for k, v in self.mine_json().items() if not v.get("gone")}
+
     def picture(self, folder, ward):
         return load_numbered(os.path.join(self.mine, folder)).get(ward)
 
@@ -241,7 +248,7 @@ class ScanTests(ExeFolders):
         }
         self.assertEqual(self.scan_through(list_screen, screens), "scan_done")
 
-        self.assertEqual(self.mine_json(), {"14": {"name": "One Who Devours: Toka", "reward": ""},
+        self.assertEqual(self.saved(), {"14": {"name": "One Who Devours: Toka", "reward": ""},
                                             "20": {"name": "Blue Quinque Ward", "reward": "weapon mods"},
                                             "24": {"name": "Red Quinque Ward", "reward": "weapon mods"}})
         np.testing.assert_array_equal(self.picture("labels", 24), new_label)
@@ -253,8 +260,10 @@ class ScanTests(ExeFolders):
         self.assertIn("Added ward #24: the Red Quinque Ward.", self.logged)
         summary = next(line for line in self.logged if line.startswith("Scan done: "))
         self.assertEqual(summary, "Scan done: 4 wards looked at; updated: #20 (Blue Quinque Ward), "
-                                  "#14 (One Who Devours: Toka); added: #24 (Red Quinque Ward).")
-        self.assertTrue(any(line.startswith("Not in the Incident list") and "#1," in line for line in self.logged))
+                                  "#14 (One Who Devours: Toka); added: #24 (Red Quinque Ward); "
+                                  "removed: 10 wards no longer in the list.")  # the list showed only these 4
+        self.assertIn("Removed ward #1 (Growth Ward): it is no longer in the Incident list.", self.logged)
+        self.assertNotIn(1, wards.load_info())
 
         # The bot now knows ward #24: a run finds it in the list and plays it.
         w = wards.Wards(TEMPLATES, ["24:1"], "A")
@@ -277,7 +286,7 @@ class ScanTests(ExeFolders):
             y14: ward_screen(HEADERS[14], banner.saved_banner(11)),
         }
         self.assertEqual(self.scan_through(list_screen, screens), "scan_done")
-        self.assertEqual(self.mine_json(), {"3": {"name": "Yellow Quinque Ward", "reward": "weapon mods"},
+        self.assertEqual(self.saved(), {"3": {"name": "Yellow Quinque Ward", "reward": "weapon mods"},
                                             "8": {"name": "Common Front", "reward": ""},
                                             "14": {"name": "One Who Devours: Toka", "reward": ""},
                                             "23": {"name": "Green Kagune Ward", "reward": "weapon mods"}})
@@ -294,7 +303,7 @@ class ScanTests(ExeFolders):
         list_screen = incident_screen([LABELS[14]])
         (y14,) = self.rows(1)
         self.scan_through(list_screen, {y14: ward_screen(HEADERS[14], new_event)})
-        self.assertEqual(self.mine_json(), {"14": {"name": "Event Ward", "reward": ""}})
+        self.assertEqual(self.saved(), {"14": {"name": "Event Ward", "reward": ""}})
         np.testing.assert_array_equal(self.picture("banners", 14), new_event)  # the card shows it
 
     def test_when_the_event_ends_the_next_scan_finds_the_ward_again(self):
@@ -320,11 +329,47 @@ class ScanTests(ExeFolders):
         screens = {y3: ward_screen(HEADERS[3], banner.saved_banner(3)),
                    y_new: ward_screen(header, shining(banner.saved_banner(22)))}
         self.assertEqual(self.scan_through(list_screen, screens), "scan_done")
-        self.assertFalse(os.path.exists(paths.USER_WARD_CAPTURED))
+        self.assertEqual(self.saved(), {})  # nothing added or updated
         self.assertTrue(any("number could not be read" in line for line in self.logged))
         summary = next(line for line in self.logged if line.startswith("Scan done: "))
         self.assertIn("left as they are: a ward whose number has a new digit", summary)
-        self.assertIn("nothing changed", summary)
+        self.assertNotIn("added", summary)  # nothing added; the 12 wards not in this short list are removed
+
+    def test_wards_no_longer_in_the_list_are_removed(self):
+        list_screen = incident_screen([LABELS[3], LABELS[20]])
+        y3, y20 = self.rows(2)
+        screens = {y3: ward_screen(HEADERS[3], banner.saved_banner(3)),
+                   y20: ward_screen(HEADERS[20], banner.saved_banner(20))}
+        self.assertEqual(self.scan_through(list_screen, screens), "scan_done")
+        self.assertEqual(sorted(wards.load_info()), [3, 20])
+        gone = sorted(set(wards._read(paths.WARD_INFO)) - {3, 20})
+        self.assertEqual(self.mine_json(), {str(n): {"gone": True} for n in gone})
+        self.assertIn("Removed ward #22 (Red Quinque Ward): it is no longer in the Incident list.", self.logged)
+        summary = next(line for line in self.logged if line.startswith("Scan done: "))
+        self.assertIn(f"removed: {len(gone)} wards no longer in the list", summary)
+        # Their pictures stay: the bot can still tell those wards apart.
+        self.assertIn(22, wards.load_pictures()[0])
+
+    def test_a_removed_ward_found_again_comes_back(self):
+        y3, y22 = self.rows(2)
+        self.scan_through(incident_screen([LABELS[3]]), {y3: ward_screen(HEADERS[3], banner.saved_banner(3))})
+        self.assertNotIn(22, wards.load_info())
+        self.logged.clear()
+        self.scan_through(incident_screen([LABELS[3], LABELS[22]]),
+                          {y3: ward_screen(HEADERS[3], banner.saved_banner(3)),
+                           y22: ward_screen(HEADERS[22], banner.saved_banner(22))})
+        self.assertEqual(wards.load_info()[22], {"name": "Red Quinque Ward", "reward": "weapon mods"})
+        self.assertIn("Added ward #22: the Red Quinque Ward.", self.logged)
+        self.assertEqual(self.mine_json()["22"], {"name": "Red Quinque Ward", "reward": "weapon mods"})
+
+    def test_a_scan_that_does_not_reach_the_end_of_the_list_removes_nothing(self):
+        before = wards.load_info()
+        (y3,) = self.rows(1)
+        with mock.patch.object(scan, "MAX_SCROLLS", 1):  # it gives up scrolling before the list ends
+            self.scan_through(incident_screen([LABELS[3]]), {y3: ward_screen(HEADERS[3], banner.saved_banner(3))})
+        self.assertEqual(wards.load_info(), before)
+        self.assertFalse(any(line.startswith("Removed ward") for line in self.logged))
+        self.assertTrue(any(line.startswith("The end of the Incident list was not reached") for line in self.logged))
 
     def test_a_ward_screen_open_before_the_scan_is_left_for_the_list(self):
         s = scan.Scan(TEMPLATES)
@@ -384,12 +429,29 @@ class ScanLoopTests(ExeFolders):
             reason = bot._loop(args, cfg, dev, cfg["rules"], TEMPLATES, Story(TEMPLATES, cfg["threshold"]),
                                wards.Wards(TEMPLATES, [], "A"), Strike(TEMPLATES), {}, scan.Scan(TEMPLATES))
         self.assertEqual(reason, "scan_done")
-        self.assertEqual(sorted(self.mine_json()), ["20", "24"])
+        self.assertEqual(sorted(self.saved()), ["20", "24"])
         self.assertIn("Added ward #24: the Red Quinque Ward.", self.logged)
         # Three wards opened, each left with Back, and nothing else tapped (never Confirm).
         back = [t for t in dev.taps if abs(t[0] - wards.BACK_BUTTON[0]) <= 10 and abs(t[1] - wards.BACK_BUTTON[1]) <= 10]
         details = [t for t in dev.taps if abs(t[0] - scan.DETAILS_X) <= 10]
         self.assertEqual((len(back), len(details), len(dev.taps)), (3, 3, 6))
+
+
+class RemovedFromSourceTests(unittest.TestCase):
+    """Run from source, a ward no longer in the game leaves wards.json itself."""
+
+    def test_a_gone_ward_is_taken_out_of_wards_json(self):
+        from tgbot import capture_ward
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        shipped = os.path.join(folder, "wards")
+        shutil.copytree(SHIPPED_WARDS, shipped)
+        use_folders(self, shipped, shipped, folder)
+        capture_ward.forget(22)
+        with open(paths.WARD_INFO, encoding="utf-8") as f:
+            self.assertNotIn("22", json.load(f))
+        self.assertNotIn(22, wards.load_info())
+        self.assertFalse(os.path.exists(os.path.join(shipped, "captured.json")))
 
 
 class Label:
@@ -411,7 +473,8 @@ class AppTests(unittest.TestCase):
         app = FollowingApp()
         app._track("[12:00:00] Updated ward #20: it is now the Blue Quinque Ward (was the Red Kagune Ward).")
         app._track("[12:00:05] Added ward #24: the Red Quinque Ward.")
-        self.assertEqual([c.args for c in app.reload_wards.call_args_list], [(20,), (24,)])
+        app._track("[12:00:09] Removed ward #18 (Common Front): it is no longer in the Incident list.")
+        self.assertEqual([c.args for c in app.reload_wards.call_args_list], [(20,), (24,), (18,)])
 
     def test_scan_wards_starts_the_bot_in_scan_mode(self):
         app = mock.Mock(running=False, now_lbl=Label())
