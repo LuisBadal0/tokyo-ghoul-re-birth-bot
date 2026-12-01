@@ -27,6 +27,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 - Ward #5 is recognised: **Update wards** adds it (it is the last row of the
   Incident list), and a run queued for #8 no longer opens #5 by mistake.
+- Every ward number can be read, #16 included: **Update wards** adds any new
+  ward, whatever its digits.
 
 ### Removed
 

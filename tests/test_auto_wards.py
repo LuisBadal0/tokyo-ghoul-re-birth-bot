@@ -71,6 +71,34 @@ class ExeFolders(unittest.TestCase):
         return load_numbered(os.path.join(self.mine, folder)).get(ward)
 
 
+class EveryDigitTests(unittest.TestCase):
+    """The shipped headers hold every digit (#5's 5 and #16's 6 were the last),
+    so any ward number is read, and no digit is taken for another."""
+
+    def test_the_saved_headers_hold_every_digit(self):
+        self.assertEqual(sorted(wards.digit_library(HEADERS)), list("0123456789"))
+
+    def test_any_number_is_read(self):
+        for n in (6, 10, 15, 16, 19, 24, 25, 26, 36, 47, 50, 56, 60, 61, 66, 69, 90, 96, 105, 106, 169):
+            with self.subTest(ward=n):
+                self.assertEqual(wards.read_number(header_for(str(n)), HEADERS), n)
+
+    def test_no_digit_is_taken_for_another(self):
+        library = wards.digit_library(HEADERS)
+        for digit, cells in library.items():
+            for other, pictures in library.items():
+                if other != digit:
+                    with self.subTest(digit=digit, other=other):
+                        best = max(float(cv2.matchTemplate(c, wards._glyph(p), cv2.TM_CCOEFF_NORMED).max())
+                                   for c in cells for p in pictures)
+                        self.assertLess(best, wards.SAME_DIGIT)
+
+    def test_a_digit_a_pixel_off_still_reads(self):
+        header = header_for("16")
+        header[1:, :] = header[:-1, :].copy()  # the whole header drawn a pixel lower
+        self.assertEqual(wards.read_number(header, HEADERS), 16)
+
+
 class NumberTests(unittest.TestCase):
     def test_every_saved_header_reads_as_its_number(self):
         for n, header in HEADERS.items():
