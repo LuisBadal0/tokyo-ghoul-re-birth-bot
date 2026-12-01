@@ -9,8 +9,14 @@ opponent (modes/strike.json); after the results the game comes back to the
 same ward's screen and it goes again.
 
 Each run with the x5 bonus uses 5 souls, which refill over time. With fewer
-than 5 the game offers to buy souls with Kaku gems, so the bot stops before
-pressing Rematch: it never opens that offer, let alone accepts it.
+than 5, Rematch opens "Recover Souls?", then "Confirm Soul Recovery" (1 Kaku
+Gem for 5 souls). By default the bot stops before Rematch and never opens
+that offer. With buying turned on (--buy-souls) it presses Rematch anyway,
+answers Yes to both, up to --max-refills times, and only when the price
+reads exactly 1 Kaku Gem; any other price gets No and the bot stops.
+
+Those two popups are rules in data/rules.json, ahead of the shared Yes and
+Close rules, so in every mode a soul offer is only accepted from here.
 """
 import cv2
 
@@ -38,6 +44,12 @@ PANEL_REGION = (1330, 1460, 140, 940)  # y1, y2, x1, x2
 DIMMED_BELOW = 60
 MAX_WAITS = 60  # screenshots (about a minute) before a popup counts as one the bot does not know
 
+# The soul offer: "Recover Souls?" (Close / Yes), then "Confirm Soul Recovery"
+# (No / Yes) with the price.
+RECOVER_CLOSE, RECOVER_YES = (300, 1270), (780, 1270)
+CONFIRM_NO, CONFIRM_YES = (300, 1208), (780, 1208)
+COST_REGION = [300, 760, 780, 870]  # "It will cost 1 Kaku Gem"
+
 
 def bonus_row(screen, template, threshold=0.95):
     """y of the Details button in the row with the x1.4 ATK bonus, or None.
@@ -51,6 +63,11 @@ def lit_flames(screen):
     """How many Soul Bonus flames are lit (0-5)."""
     hsv = cv2.cvtColor(screen[FLAME_Y - 15:FLAME_Y + 15], cv2.COLOR_BGR2HSV)
     return sum(hsv[:, x - 12:x + 12, 1].mean() > 100 for x in FLAME_XS)
+
+
+def costs_one_gem(screen, template, threshold=0.95):
+    """True when the recovery price reads exactly "1 Kaku Gem"."""
+    return find(screen, template, threshold, COST_REGION) is not None
 
 
 def dimmed(screen):
@@ -73,17 +90,29 @@ class Strike:
     an empty dict keeps the rule as it is.
     """
 
-    def __init__(self, templates):
+    def __init__(self, templates, buy_souls=False, max_refills=0):
         self.bonus_tpl = templates.get("strike_atk_1_4")
         self.souls_tpl = templates.get("soul_count_5")
+        self.cost_tpl = templates.get("soul_cost_1_gem")
+        self.buy_souls = buy_souls
+        self.max_refills = max_refills  # 0 = no limit
+        self.refills = 0      # souls bought this session
+        self.buying = False   # Rematch was pressed to open the soul offer
+        self.finish = None    # stop once back on the ward screen
+        self.waits = 0        # screenshots in a row with a popup over the ward's screen
         # Only a ward opened from the list is known to be the x1.4 one; a ward
         # screen that was open when the bot started is left for the list.
         self.entered = False
         self.bonus_tries = 0
-        self.waits = 0  # screenshots in a row with a popup over the ward's screen
 
     def announce(self):
         log("Strike: the ward with x1.4 ATK for ghoul allies, Soul Bonus x5, Strong opponent")
+        if self.buy_souls:
+            limit = f"up to {self.max_refills} time{'' if self.max_refills == 1 else 's'}" if self.max_refills                 else "with no limit"
+            log(f"Out of souls, it buys 5 for 1 Kaku Gem, {limit}.")
+
+    def _may_buy(self):
+        return self.buy_souls and (not self.max_refills or self.refills < self.max_refills)
 
     def strike_list(self, screen):
         y = bonus_row(screen, self.bonus_tpl)
@@ -95,9 +124,11 @@ class Strike:
         return {"tap_at": (DETAILS_X, y), "label": "open_strike_ward (x1.4 ATK)"}
 
     def strike_ward(self, screen):
+        if self.finish:
+            raise self.finish
         if dimmed(screen):
             # Wait for the popup's own rule; reading the dimmed panel would
-            # see too few souls.
+            # see too few souls. A soul offer the bot opened stays open.
             self.waits += 1
             if self.waits > MAX_WAITS:
                 save_unknown(screen)
@@ -106,6 +137,7 @@ class Strike:
                 raise Finished("stuck")
             return {"tap": False, "label": "wait_for_popup", "name": "wait_for_popup"}
         self.waits = 0
+        self.buying = False
         if not self.entered:
             label = "back_to_strike_list"
             return {"tap_at": BACK_BUTTON, "label": label, "name": label}
@@ -120,10 +152,39 @@ class Strike:
             return {"tap_at": SOUL_RIGHT, "label": f"{label} ({lit}/5 lit)", "name": label}
         self.bonus_tries = 0
         if not has_five_souls(screen, self.souls_tpl):
-            log("Fewer than 5 souls left for the x5 Soul Bonus. They refill over time; "
-                "the bot does not buy souls with Kaku gems. Stopping.")
+            if self._may_buy():
+                self.buying = True  # Rematch opens the soul offer
+                label = "rematch_to_buy_souls"
+                return {"tap_at": REMATCH, "label": f"{label} (fewer than 5 souls)", "name": label}
+            if self.buy_souls:
+                log(f"Fewer than 5 souls left, and {self.refills} refill{'' if self.refills == 1 else 's'} "
+                    "bought: the limit is reached. Stopping.")
+            else:
+                log("Fewer than 5 souls left for the x5 Soul Bonus. They refill over time; "
+                    "buying souls with Kaku gems is off. Stopping.")
             raise Finished("no_souls")
         return {"tap_at": REMATCH, "label": "rematch (Soul Bonus x5)"}
+
+    def recover_souls(self):
+        """ "You do not have enough Souls. Recover Souls?" """
+        if self.buying and self._may_buy():
+            return {"tap_at": RECOVER_YES, "label": "recover_souls_yes"}
+        return {"tap_at": RECOVER_CLOSE, "label": "recover_souls_close"}
+
+    def confirm_soul_recovery(self, screen):
+        """ "Confirm Soul Recovery": the tap that spends a Kaku Gem."""
+        if not (self.buying and self._may_buy()):
+            return {"tap_at": CONFIRM_NO, "label": "confirm_soul_recovery_no"}
+        if not costs_one_gem(screen, self.cost_tpl):
+            log("Recovering souls costs more than 1 Kaku Gem now: not buying. Stopping.")
+            self.finish = Finished("no_souls")
+            self.buying = False
+            return {"tap_at": CONFIRM_NO, "label": "confirm_soul_recovery_no (price changed)"}
+        self.refills += 1
+        self.buying = False
+        limit = f"/{self.max_refills}" if self.max_refills else ""
+        log(f"Bought 5 souls for 1 Kaku Gem (refill {self.refills}{limit}).")
+        return {"tap_at": CONFIRM_YES, "label": "confirm_soul_recovery_yes"}
 
     def cleared(self, count, runs):
         """Log line after a quest is cleared."""

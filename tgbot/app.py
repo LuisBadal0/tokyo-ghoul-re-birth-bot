@@ -286,6 +286,8 @@ class App(tk.Tk):
         self.book = tk.StringVar(value="tg")
         self.story_diff = tk.StringVar(value="normal")
         self.strike_runs = tk.StringVar(value="0")
+        self.buy_souls = tk.BooleanVar(value=False)
+        self.max_refills = tk.StringVar(value="5")
         self.shutdown = tk.BooleanVar()
         self.delay = tk.StringVar(value="60")
         self.total = 0  # quests this run will play (0 = open-ended)
@@ -485,16 +487,32 @@ class App(tk.Tk):
         tk.Label(box, bg=ui.CARD, fg=ui.MUTED, font=ui.font(10), justify="left", wraplength=780,
                  text="The bot opens Territory > Strike from any screen with the bottom menu, picks the ward that "
                       "multiplies the ATK of ghoul allies by 1.4, sets the Soul Bonus to x5 and fights the Strong "
-                      "opponent, again and again. Each run uses 5 souls: when fewer are left it stops, and it "
-                      "never buys souls with Kaku gems.").pack(anchor="w", pady=(6, 18))
-        tk.Label(box, text="STOP AFTER", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
-        steps = tk.Frame(box, bg=ui.CARD)
+                      "opponent, again and again. Each run uses 5 souls: when fewer are left it stops, unless "
+                      "buying souls is on below.").pack(anchor="w", pady=(6, 18))
+        row = tk.Frame(box, bg=ui.CARD)
+        row.pack(anchor="w", fill="x")
+        left = tk.Frame(row, bg=ui.CARD)
+        left.pack(side="left", anchor="n")
+        tk.Label(left, text="STOP AFTER", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
+        steps = tk.Frame(left, bg=ui.CARD)
         steps.pack(anchor="w", pady=(6, 4))
         ui.Stepper(steps, self.strike_runs, lo=0).pack(side="left")
         tk.Label(steps, text="quests", bg=ui.CARD, fg=ui.TEXT, font=ui.font(10)).pack(side="left", padx=(8, 0))
-        tk.Label(box, text="0 = until the souls run out", bg=ui.CARD, fg=ui.MUTED,
+        tk.Label(left, text="0 = until the souls run out", bg=ui.CARD, fg=ui.MUTED,
                  font=ui.font(9)).pack(anchor="w")
-        self.strike_runs.trace_add("write", lambda *a: self.update_summary())
+        right = tk.Frame(row, bg=ui.CARD)
+        right.pack(side="left", anchor="n", padx=(48, 0))
+        tk.Label(right, text="OUT OF SOULS", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
+        ui.Toggle(right, "Buy 5 souls for 1 Kaku Gem", self.buy_souls, bg=ui.CARD).pack(anchor="w", pady=(6, 6))
+        steps = tk.Frame(right, bg=ui.CARD)
+        steps.pack(anchor="w", pady=(0, 4))
+        tk.Label(steps, text="at most", bg=ui.CARD, fg=ui.TEXT, font=ui.font(10)).pack(side="left", padx=(0, 8))
+        ui.Stepper(steps, self.max_refills, lo=0).pack(side="left")
+        tk.Label(steps, text="times", bg=ui.CARD, fg=ui.TEXT, font=ui.font(10)).pack(side="left", padx=(8, 0))
+        tk.Label(right, text="0 = no limit. Only at 1 Kaku Gem; any other price stops the bot.", bg=ui.CARD,
+                 fg=ui.MUTED, font=ui.font(9)).pack(anchor="w")
+        for v in (self.strike_runs, self.buy_souls, self.max_refills):
+            v.trace_add("write", lambda *a: self.update_summary())
 
     def _build_footer(self):
         foot = tk.Frame(self, bg=ui.BG)
@@ -654,6 +672,12 @@ class App(tk.Tk):
             return max(0, int(self.strike_runs.get()))
         except ValueError:
             return 0
+
+    def _max_refills(self):
+        try:
+            return max(0, int(self.max_refills.get()))
+        except ValueError:
+            return 5
 
     def update_summary(self):
         if not hasattr(self, "summary") or self._loading:
@@ -950,6 +974,8 @@ class App(tk.Tk):
         self.mode.set(s.get("mode") if s.get("mode") in ("wards", "story", "strike") else "wards")
         self.story_runs.set(str(s.get("story_runs", 0)))
         self.strike_runs.set(str(s.get("strike_runs", 0)))
+        self.buy_souls.set(bool(s.get("strike_buy_souls", False)))
+        self.max_refills.set(str(s.get("strike_max_refills", 5)))
         self.book.set(s.get("story_book", "tg") if s.get("story_book") in BOOKS else "tg")
         diff = s.get("story_difficulty")
         self.story_diff.set(diff if diff in ("normal", "hard", "hell") else "normal")
@@ -971,6 +997,7 @@ class App(tk.Tk):
             "mode": self.mode.get(), "story_runs": self._story_runs(),
             "story_book": self.book.get(), "story_difficulty": self.story_diff.get(),
             "strike_runs": self._strike_runs(),
+            "strike_buy_souls": self.buy_souls.get(), "strike_max_refills": self._max_refills(),
             "shutdown": self.shutdown.get(), "delay": self._delay(),
             "order": self.order, "seen_version": self.seen_version,
             "activity_folded": self.log_folded.get(),
@@ -1004,6 +1031,8 @@ class App(tk.Tk):
                 cmd += ["--runs", str(self.total)]
         elif self.mode.get() == "strike":
             cmd += ["--mode", "strike"]
+            if self.buy_souls.get():
+                cmd += ["--buy-souls", "--max-refills", str(self._max_refills())]
             self.total = self._strike_runs()
             if self.total:
                 cmd += ["--runs", str(self.total)]
