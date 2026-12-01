@@ -219,42 +219,29 @@ Game updates can move wards to other numbers. The app lists the wards in
 
 Wards update by themselves while the bot plays them (see **Changed wards**
 above). To check every ward at once, press **Update wards** (above the ward
-list, or in the warning bar) and **Scan wards**, with BlueStacks open and the
-bot stopped. A scan adds new ward numbers too.
+list, or in the warning bar) with BlueStacks open and the bot stopped: the bot
+scans every ward in the Incident list (**Scan wards** above) and adds new ward
+numbers too.
 
 The bot reads a ward number by comparing its digits with the "Ward #NN"
-headers it already has, so it never guesses a digit it has not seen: the
-first ward with a 5 or a 6 (none so far) has to be added by hand once, and
-scans read it after that. It also leaves a ward alone when its banner is an
-event's, such as "One Who Devours", which borrows a ward for a few hours; the
-bot plays that ward again once the event ends.
+headers it already has, so it never guesses a digit it has not seen. No ward
+has had a 5 or a 6 so far: the first one is left alone (its screen saved in
+`unknown/`) until a release adds it. It also leaves a ward alone when its
+banner is an event's, such as "One Who Devours", which borrows a ward for a
+few hours; the bot plays that ward again once the event ends.
 
-To add or fix one ward by hand, use the lower part of **Update wards**:
+What the bot updates goes in `data/wards` next to the exe (`captured.json`
+and the pictures), is kept across app updates and wins over the wards the app
+ships.
 
-1. In the game, open the ward's screen (the one with **Confirm**). Type the
-   ward's number and what it is now ("Red Quinque Ward"), and press
-   **Capture**. It saves the "Ward #24" header and the banner from the
-   emulator, and the card shows the new name and banner.
-2. For a new ward number only: open **Territory > Incident**, scroll so the
-   new ward's row shows next to at least one ward the bot already knows, and
-   press **Capture** again. It saves the "#24" label.
-
-It cuts the pictures where the bot reads them, so they always fit. It refuses
-another ward's screen, a banner that is another ward's (an event), and a name
-the banner does not match; **Save even if the banner looks wrong** keeps it
-anyway.
-
-Whatever is updated, by the bot or by hand, goes in `data/wards` next to the
-exe (`captured.json` and the pictures), is kept across app updates and wins
-over the wards the app ships.
-
-From the source folder the same is a command, which writes to the project's
-`data/wards` (to commit, then rebuild the exe):
+For developers, from the source folder: `python bot.py --mode scan` runs a
+scan, and it (or a run) writes to the project's own `data/wards`, to commit.
+For a ward the bot cannot add alone, such as the first with a 5,
 `python -m tgbot.capture_ward 24 --name "Red Quinque Ward" --reward "weapon mods"`
 on the ward's screen, then `python -m tgbot.capture_ward 24` on the Incident
-list. `--force` saves a banner that looks wrong; `--screen shot.png` reads a
-saved screenshot instead of the emulator. `python bot.py --mode scan` runs a
-scan, and a scan or a run from source also writes there.
+list (with the new row next to a known one), saves its header, banner, label
+and name; commit them and rebuild. `--force` saves a banner that looks wrong;
+`--screen shot.png` reads a saved screenshot instead of the emulator.
 
 ### Teaching it a new button
 

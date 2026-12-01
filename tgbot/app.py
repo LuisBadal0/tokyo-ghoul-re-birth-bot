@@ -98,200 +98,6 @@ class WhatsNew(tk.Toplevel):
         self.on_close()
 
 
-class UpdateWard(tk.Toplevel):
-    """"Update wards": scan every ward (the bot in --mode scan), or capture
-    one new or changed ward by hand. The capture runs as a child process
-    (`--capture-ward`, tgbot/capture_ward.py), like the bot, and saves to your
-    data/wards folder; the cards then show it."""
-
-    SCAN = ("The bot opens each ward in Territory > Incident, reads its number and banner, updates the "
-            "wards the game changed and adds new ones. It takes a few minutes; the log says what it found.")
-    STEPS = ("1.  In the game, open the ward's screen (the one with Confirm) and press Capture.\n"
-             "2.  A new ward number only: open Territory > Incident, scroll until its row shows next to "
-             "a ward the bot knows, and press Capture again.")
-    EVENT_NOTE = ("An event such as “One Who Devours” can borrow a ward's banner for a few hours. "
-                  "The bot skips the ward meanwhile and plays it again afterwards, so nothing needs updating.")
-
-    def __init__(self, app, ward=None):
-        super().__init__(app, bg=ui.BG)
-        self.withdraw()
-        self.title("Update wards")
-        self.transient(app)
-        self.resizable(False, False)
-        self.app = app
-        self.busy = False
-        self.results = queue.Queue()
-
-        box = tk.Frame(self, bg=ui.BG)
-        box.pack(fill="both", expand=True, padx=24, pady=(20, 18))
-        tk.Label(box, text="Update wards", bg=ui.BG, fg=ui.TEXT,
-                 font=("Bahnschrift SemiBold", 17)).pack(anchor="w")
-
-        scan = tk.Frame(box, bg=ui.PANEL, highlightthickness=1, highlightbackground=ui.BORDER)
-        scan.pack(fill="x", pady=(12, 16))
-        words = tk.Frame(scan, bg=ui.PANEL)
-        words.pack(side="left", fill="x", expand=True, padx=(14, 10), pady=12)
-        tk.Label(words, text="SCAN EVERY WARD", bg=ui.PANEL, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
-        tk.Label(words, text=self.SCAN, bg=ui.PANEL, fg=ui.TEXT, font=ui.font(10), justify="left",
-                 wraplength=400).pack(anchor="w", pady=(4, 0))
-        self.scan_btn = ui.Button(scan, "Scan wards", self.scan)
-        self.scan_btn.pack(side="right", padx=14)
-
-        tk.Label(box, text="OR ONE WARD BY HAND", bg=ui.BG, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
-        tk.Label(box, text=self.STEPS, bg=ui.BG, fg=ui.TEXT, font=ui.font(10), justify="left",
-                 wraplength=540).pack(anchor="w", pady=(6, 6))
-        tk.Label(box, text=self.EVENT_NOTE, bg=ui.BG, fg=ui.MUTED, font=ui.font(9), justify="left",
-                 wraplength=540).pack(anchor="w", pady=(0, 14))
-
-        form = tk.Frame(box, bg=ui.BG)
-        form.pack(anchor="w", fill="x")
-        self.number = tk.StringVar(value=str(ward) if ward else "")
-        self.name = tk.StringVar()
-        self.reward = tk.StringVar()
-        self.force = tk.BooleanVar(value=False)
-        self.entries = {}
-        for row, (label, var, width, hint) in enumerate((
-                ("WARD #", self.number, 6, "its number in the game, e.g. 24"),
-                ("NAME", self.name, 26, "what it is now, e.g. Red Quinque Ward"),
-                ("REWARD", self.reward, 26, "e.g. weapon mods"))):
-            tk.Label(form, text=label, bg=ui.BG, fg=ui.FAINT, font=ui.font(8, "bold")).grid(
-                row=row, column=0, sticky="w", padx=(0, 14), pady=4)
-            entry = tk.Entry(form, textvariable=var, width=width, font=ui.font(11), bg=ui.INPUT, fg=ui.TEXT,
-                             insertbackground=ui.TEXT, relief="flat", highlightthickness=1,
-                             highlightbackground=ui.BORDER, highlightcolor=ui.ACCENT)
-            entry.grid(row=row, column=1, sticky="w", ipady=3, pady=4)
-            tk.Label(form, text=hint, bg=ui.BG, fg=ui.FAINT, font=ui.font(9)).grid(
-                row=row, column=2, sticky="w", padx=(12, 0))
-            self.entries[label] = entry
-        ui.Toggle(box, "Save even if the banner looks wrong (an event, or a name it does not match)",
-                  self.force, bg=ui.BG).pack(anchor="w", pady=(12, 0))
-
-        self.result = tk.Label(box, text="", bg=ui.BG, fg=ui.MUTED, font=ui.font(10), justify="left",
-                               wraplength=540, anchor="w")
-        self.result.pack(anchor="w", fill="x", pady=(14, 0))
-
-        footer = tk.Frame(self, bg=ui.BG)
-        footer.pack(side="bottom", fill="x", padx=24, pady=(0, 20))
-        self.capture_btn = ui.Button(footer, "Capture", self.capture)
-        self.capture_btn.pack(side="right")
-        self.close_btn = ui.Button(footer, "Close", self.close, kind="ghost")
-        self.close_btn.pack(side="right", padx=(0, 10))
-
-        self.number.trace_add("write", lambda *a: self._fill())
-        self._fill()
-        self.protocol("WM_DELETE_WINDOW", self.close)
-        self.bind("<Escape>", lambda e: self.close())
-        self.bind("<Return>", lambda e: self.capture())
-        self.update_idletasks()
-        w, h = self.winfo_reqwidth(), self.winfo_reqheight()
-        x = app.winfo_rootx() + max(0, (app.winfo_width() - w) // 2)
-        y = app.winfo_rooty() + max(0, (app.winfo_height() - h) // 3)
-        self.geometry(f"+{x}+{y}")
-        ui.dark_title_bar(self)
-        self.deiconify()
-        self.grab_set()
-        self.entries["NAME" if ward else "WARD #"].focus_set()
-
-    def ward(self):
-        text = self.number.get().strip().lstrip("#")
-        return int(text) if text.isdigit() and int(text) > 0 else None
-
-    def _fill(self):
-        """A known ward number fills in what the ward is now."""
-        known = wards.game_info().get(self.ward())
-        if known:
-            self.name.set(known.get("name", ""))
-            self.reward.set(known.get("reward", ""))
-
-    def show(self, text, colour=ui.MUTED):
-        self.result.configure(text=text, fg=colour)
-
-    def command(self):
-        """The capture's command line, or raises ValueError with what to fix."""
-        if self.app.running:
-            raise ValueError("Stop the bot first: the capture needs the game to itself.")
-        ward = self.ward()
-        if ward is None:
-            raise ValueError("Type the ward's number, e.g. 24.")
-        known = wards.game_info().get(ward) or {}
-        name, reward = self.name.get().strip(), self.reward.get().strip()
-        if not known and not name:
-            raise ValueError(f"Ward #{ward} is new: give it a name, e.g. Red Quinque Ward.")
-        cmd = self.app.program() + ["--capture-ward", str(ward)]
-        # Only what changed is saved as yours, so a later update can still
-        # correct the rest.
-        if name and name != known.get("name"):
-            cmd += ["--name", name]
-        if reward != known.get("reward", ""):
-            cmd += ["--reward", reward]
-        if self.force.get():
-            cmd.append("--force")
-        return cmd
-
-    def scan(self):
-        if self.busy:
-            return
-        if self.app.running:
-            self.show("Stop the bot first: the scan needs the game to itself.", ui.AMBER)
-            return
-        self.close()
-        self.app.scan_wards()
-
-    def capture(self):
-        if self.busy:
-            return
-        try:
-            cmd = self.command()
-        except ValueError as e:
-            self.show(str(e), ui.AMBER)
-            return
-        self.busy = True
-        self.capture_btn.set_enabled(False)
-        self.close_btn.set_enabled(False)
-        self.show("Taking a screenshot of the game…")
-        threading.Thread(target=self._run, args=(cmd, self.ward()), daemon=True).start()
-        self.after(100, self._poll)
-
-    def _run(self, cmd, ward):
-        try:
-            # stderr too: a crash's last line says what went wrong.
-            done = subprocess.run(cmd, cwd=paths.ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                  text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
-                                  creationflags=NO_WINDOW, timeout=120)
-            self.results.put((ward, done.returncode, done.stdout or ""))
-        except (OSError, subprocess.SubprocessError) as e:
-            self.results.put((ward, None, f"Error: the capture could not run ({e})."))
-
-    def _poll(self):
-        try:
-            ward, code, output = self.results.get_nowait()
-        except queue.Empty:
-            self.after(100, self._poll)
-            return
-        self.finished(ward, code, output)
-
-    def finished(self, ward, code, output):
-        self.busy = False
-        self.capture_btn.set_enabled(True)
-        self.close_btn.set_enabled(True)
-        lines = [line.strip() for line in output.splitlines() if line.strip()]
-        if code == 0:
-            self.show("\n".join(lines) or "Saved.", ui.GREEN)
-            self.app.reload_wards(ward)
-            return
-        problems = [line[len("Error: "):] for line in lines if line.startswith("Error: ")]
-        if not problems:  # it crashed: its last line is the error
-            problems = [f"The capture stopped unexpectedly (exit code {code})."] + lines[-1:]
-        self.show("\n".join(problems), ui.AMBER)
-
-    def close(self):
-        if self.busy:
-            return  # its result still has to reach the cards
-        self.grab_release()
-        self.destroy()
-        self.app.update_ward_window = None
-
-
 class WardCard(tk.Frame):
     """One ward: order badge, banner, editable name, runs and difficulty.
     Clicking the card (not its inputs) adds it to or removes it from the queue."""
@@ -512,7 +318,6 @@ class App(tk.Tk):
         self.run_pos = 0     # index of the ward being played
         self.count_base = 0  # runs of the queue done before this session
         self.seen_version = None  # the last version whose "What's new" was shown
-        self.update_ward_window = None  # the "Update wards" window, while open
 
         self._build_header()
         self._build_log()
@@ -588,7 +393,7 @@ class App(tk.Tk):
                  fg=ui.AMBER, font=ui.font(10, "bold"), anchor="w").pack(side="left", padx=12, pady=8)
         tk.Label(self.changed_bar, text="Wards marked CHANGED are skipped. Their screens are saved in unknown/.",
                  bg=ui.PANEL, fg=ui.MUTED, font=ui.font(9), anchor="w").pack(side="left", pady=8)
-        ui.Button(self.changed_bar, "Update wards", self.open_update_ward, kind="ghost", size=9, padx=10,
+        ui.Button(self.changed_bar, "Update wards", self.scan_wards, kind="ghost", size=9, padx=10,
                   pady=3).pack(side="right", padx=10)
         self._mode_bar = bar
         self.mode_switch = ui.Segmented(bar, [("wards", "Territory wards"), ("story", "Story"),
@@ -607,8 +412,10 @@ class App(tk.Tk):
         head = tk.Frame(self.wards_panel, bg=ui.BG)
         head.pack(fill="x", pady=(0, 8))
         tk.Label(head, text="Click wards to queue them.", bg=ui.BG, fg=ui.MUTED, font=ui.font(9)).pack(side="left")
-        ui.Button(head, "Update wards", self.open_update_ward, kind="subtle", size=9, padx=10,
-                  pady=3).pack(side="right")
+        update = ui.Button(head, "Update wards", self.scan_wards, kind="subtle", size=9, padx=10, pady=3)
+        update.pack(side="right")
+        ui.Tooltip(update, "Open every ward in Territory > Incident, update the ones the game changed "
+                           "and add new ones (the bot taps Details and Back only)")
         ui.Button(head, "Clear queue", self._clear, kind="subtle", size=9, padx=10, pady=3).pack(side="right",
                                                                                                  padx=(0, 6))
         # Runs for every ward at once.
@@ -825,17 +632,8 @@ class App(tk.Tk):
         self.canvas.configure(scrollregion=(0, 0, 1, y))
 
     # ---------- updating a ward ----------
-    def open_update_ward(self):
-        """The "Update wards" window, for the first ward marked CHANGED if any."""
-        if self.update_ward_window is not None:
-            self.update_ward_window.lift()
-            return
-        self.save_names()  # a name being typed must not be lost when the cards refresh
-        changed = next((n for n, card in self.cards.items() if card.changed), None)
-        self.update_ward_window = UpdateWard(self, changed)
-
     def reload_wards(self, ward):
-        """After `ward` was captured: its card shows what it is now (a new
+        """After the bot updated `ward`: its card shows what it is now (a new
         ward gets a card) and it is no longer marked CHANGED."""
         self.info = wards.load_info()
         for n, info in self.info.items():
@@ -1322,6 +1120,7 @@ class App(tk.Tk):
         list and updates the ones the game changed or added. The cards follow
         its log; the ward queue and its saved progress are left alone."""
         if self.running:
+            messagebox.showinfo(TITLE, "Stop the bot first: the scan needs the game to itself.")
             return
         self.save_names()
         self.run_queue, self.run_pos, self.count_base, self.total = [], 0, 0, 0
@@ -1797,10 +1596,6 @@ def run_bot(argv):
 def main(argv):
     if argv and argv[0] == "--bot":
         run_bot(argv[1:])
-    elif argv and argv[0] == "--capture-ward":
-        _output_to_app()
-        from . import capture_ward
-        capture_ward.main(argv[1:])
     elif argv and argv[0] == "--self-test":
         from . import selftest
         selftest.main(argv[1] if len(argv) > 1 else "self-test.json")

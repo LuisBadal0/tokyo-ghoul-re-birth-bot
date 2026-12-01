@@ -40,7 +40,7 @@ SETTINGS = os.path.join(USER_DATA, "app_settings.json")    # the app's last choi
 PROGRESS = os.path.join(USER_DATA, "progress.json")        # runs done in the ward queue, to continue
 USER_WARDS = os.path.join(USER_DATA, "wards")
 USER_WARD_INFO = os.path.join(USER_WARDS, "wards.json")         # wards you renamed
-# Wards you captured from the game with "Update wards": what each is now
+# Wards the bot updated from the game (a scan, or a run): what each is now
 # (name, reward) and its pictures. They win over the shipped ones. Run from
 # source these are the shipped files themselves.
 USER_WARD_CAPTURED = os.path.join(USER_WARDS, "captured.json")

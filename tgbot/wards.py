@@ -9,8 +9,8 @@ are told apart.
 
 data/wards/wards.json holds what each ward is ("Purple Kagune Ward", ...);
 the app lists only the wards in it, grouped by the colour in that name.
-Wards you captured from the game (tgbot/capture_ward.py, "Update wards" in
-the app) are added to it, and their pictures win over the shipped ones.
+Wards the bot updated from the game (a scan, tgbot/scan.py, or a run, below)
+are added to it, and their pictures win over the shipped ones.
 
 The game can change what a ward is. Before playing a queued ward, the bot
 reads its banner once (tgbot/banner.py); if the ward is no longer what its
@@ -129,8 +129,9 @@ def header_of(screen):
 # in the same place whatever the number. Each cell is compared with the
 # digits of the saved headers: a digit seen before matches exactly (1.0),
 # any other scores under 0.8. So a digit that no saved ward has yet (say the
-# 5 of a first #15) is not guessed: the ward is added by hand once, and its
-# digits are known from then on.
+# 5 of a first #15) is not guessed: that ward is left alone until a release
+# ships its header (python -m tgbot.capture_ward), and the digit is known
+# from then on.
 DIGIT_X, DIGIT_W, DIGIT_H = 120, 21, 36  # first cell inside the header; cell size
 SAME_DIGIT = 0.93
 

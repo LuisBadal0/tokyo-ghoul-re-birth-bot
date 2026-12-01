@@ -50,9 +50,10 @@ and taps. `tgbot/app.py` is the Tkinter window; it runs the bot
 `tgbot/wards.py`, `tgbot/story.py` and `tgbot/strike.py` play the three modes (`tgbot/banner.py`
 notices a ward the game changed), `tgbot/device.py`
 talks to BlueStacks, `tgbot/updater.py` installs signed updates,
-`tgbot/capture_ward.py` saves a new or changed ward's pictures and name
-(the app's "Update wards"; `tgbot/scan.py` is the scan mode that does it
-for every ward, and `tgbot/wards.py` updates a ward the bot finds changed),
+`tgbot/scan.py` is the scan mode behind the app's "Update wards" (it updates
+changed wards and adds new ones), `tgbot/wards.py` also updates a ward it finds
+changed during a run, `tgbot/capture_ward.py` is the developer command that
+saves one ward's pictures and name by hand,
 `tgbot/release_notes.py` reads the version's `CHANGELOG.md` section for the
 "What's new" window shown once per version, and `tgbot/selftest.py` checks a
 built exe. `data/` holds the rules, button images and ward pictures, which

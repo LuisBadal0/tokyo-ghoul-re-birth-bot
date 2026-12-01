@@ -14,7 +14,7 @@ For each row of the Incident list it taps Details, and on the ward's screen:
 It leaves a ward alone when its banner is an event's (no ward title) or exactly
 another ward's, and when it cannot read the number: a digit no saved ward
 shows yet (the first ward with a 5, say) is never guessed. Such wards are
-named in the summary, to add by hand with "Update wards". Every change is made only
+named in the summary. Every change is made only
 when two screenshots in a row agree. Wards with no active incident are not in
 the list, so they are not checked.
 """
@@ -104,7 +104,7 @@ class Scan:
         number = read_number(header, self.headers)
         if number is None:
             log("A ward's number could not be read: it has a digit no saved ward shows yet. "
-                "Add that ward once by hand (Update wards); scans read it from then on.")
+                "It is left as it is; its screen is saved in unknown/.")
             save_unknown(screen)
             return self._give_up(opened, "a ward whose number has a new digit")
         picture = banner.crop(screen)

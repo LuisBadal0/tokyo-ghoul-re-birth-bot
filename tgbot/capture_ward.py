@@ -1,6 +1,9 @@
 """Save a ward's pictures and name from the game, for a new or changed ward.
 
-The app's "Update wards" button runs this too (as `--capture-ward ...`).
+A developer tool, run from the source folder: the app updates wards by
+itself (tgbot/scan.py, and tgbot/wards.py during runs). Use this for what the
+bot cannot do alone, such as the first ward whose number has a digit no saved
+ward shows yet; commit the result so a release teaches the bot that digit.
 
 Usage:
   python -m tgbot.capture_ward <number> [--name "Red Quinque Ward"] [--reward "weapon mods"]
