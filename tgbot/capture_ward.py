@@ -1,6 +1,6 @@
 """Save a ward's pictures and name from the game, for a new or changed ward.
 
-The app's "Update a ward" button runs this too (as `--capture-ward ...`).
+The app's "Update wards" button runs this too (as `--capture-ward ...`).
 
 Usage:
   python -m tgbot.capture_ward <number> [--name "Red Quinque Ward"] [--reward "weapon mods"]
@@ -37,21 +37,15 @@ import sys
 import cv2
 
 from . import banner, paths, wards
-from .vision import best_match, find, load_numbered, load_templates
+from .vision import find, load_numbered, load_templates
 
-HEADER_BOX = (45, 320, 240, 365)  # "Ward #NN" on the ward screen (x1, y1, x2, y2)
-LABEL_SIZE = (115, 50)            # width, height of a "#NN" label in the Incident list
+HEADER_BOX = wards.HEADER_BOX      # "Ward #NN" on the ward screen (x1, y1, x2, y2)
 SCREEN_THRESHOLD = 0.85           # the bot's default for recognising a screen
 KNOWN_HEADER = 0.99               # a header this close is that ward's own (a real capture scores 1.0)
 
 
 class CaptureError(Exception):
     """Something the person has to fix before the pictures can be saved."""
-
-
-def _crop(screen, box):
-    x1, y1, x2, y2 = box
-    return screen[y1:y2, x1:x2]
 
 
 def which_screen(screen, templates):
@@ -68,7 +62,7 @@ def which_screen(screen, templates):
 def ward_pictures(screen, ward, force=False):
     """(header, banner) cut from `ward`'s screen. Refuses another ward's
     screen, and a banner that is another ward's (an event), unless forced."""
-    header = _crop(screen, HEADER_BOX)
+    header = wards.header_of(screen)
     scores = {n: float(cv2.matchTemplate(header, saved, cv2.TM_CCOEFF_NORMED).max())
               for n, saved in wards.load_pictures()[1].items()}
     best = max(scores, key=scores.get, default=None)
@@ -106,20 +100,11 @@ def banner_warning(picture, name):
 def new_label(screen, ward, details_tpl):
     """The "#NN" label of the one row on the Incident list that no saved label
     matches, cut where the known labels on the same screen are."""
-    labels = wards.load_pictures()[0]
-    unknown, offsets = [], []
-    for dy in wards.details_rows(screen, details_tpl):
-        if dy - 80 < wards.LIST_TOP or dy + 15 > wards.LIST_BOTTOM:
-            continue  # cut off at the edge of the list
-        area = screen[dy - 80:dy + 10, 70:205]
-        known = best_match(area, labels)
-        if known is None:
-            unknown.append(dy)
-            continue
-        _, _, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(area, labels[known], cv2.TM_CCOEFF_NORMED))
-        offsets.append((x, y))
-        if known == ward:
-            raise CaptureError(f"Ward #{ward}'s label is already saved: it is recognised on this list.")
+    rows = wards.list_rows(screen, details_tpl, wards.load_pictures()[0])
+    if any(ward == known for _, known, _ in rows):
+        raise CaptureError(f"Ward #{ward}'s label is already saved: it is recognised on this list.")
+    unknown = [dy for dy, known, _ in rows if known is None]
+    offsets = [where for _, known, where in rows if known is not None]
     if not unknown:
         raise CaptureError("Every row on screen is a ward the bot already knows. "
                            f"Scroll until ward #{ward} shows.")
@@ -129,10 +114,8 @@ def new_label(screen, ward, details_tpl):
     if not offsets:
         raise CaptureError(f"Scroll so that a ward the bot knows shows too, next to ward #{ward}: "
                            "the new label is cut where the known ones are.")
-    x = 70 + round(statistics.median(o[0] for o in offsets))
-    y = unknown[0] - 80 + round(statistics.median(o[1] for o in offsets))
-    w, h = LABEL_SIZE
-    return screen[y:y + h, x:x + w].copy()
+    where = (round(statistics.median(o[0] for o in offsets)), round(statistics.median(o[1] for o in offsets)))
+    return wards.cut_label(screen, unknown[0], where)
 
 
 # ---------- names ----------
@@ -211,6 +194,19 @@ def _has(folders, ward):
     return any(os.path.exists(os.path.join(f, f"{ward}.png")) for f in folders)
 
 
+def record(ward, name=None, reward=None, header=None, picture=None, label=None):
+    """Save what is known of `ward` in your wards folder: its pictures, and
+    its name and reward when given. Returns the lines saying what was saved."""
+    lines = []
+    for folder, image in ((paths.USER_WARD_HEADERS, header), (paths.USER_WARD_BANNERS, picture),
+                          (paths.USER_WARD_LABELS, label)):
+        if image is not None:
+            lines.append("Saved " + _save(folder, ward, image))
+    if name or reward is not None:
+        lines.append(update_info(ward, name, reward))
+    return lines
+
+
 def capture(screen, ward, name=None, reward=None, force=False, templates=None):
     """Save what `screen` shows of `ward`. Returns the lines to print."""
     if screen is None or screen.shape[:2] != (1920, 1080):
@@ -229,19 +225,18 @@ def capture(screen, ward, name=None, reward=None, force=False, templates=None):
                 raise CaptureError(warning + " Or save it anyway (--force).")
             if warning:
                 lines.append("Warning: " + warning)
-        lines.append("Saved " + _save(paths.USER_WARD_HEADERS, ward, header))
-        lines.append("Saved " + _save(paths.USER_WARD_BANNERS, ward, picture))
+        lines += record(ward, header=header, picture=picture)
         if not _has((paths.WARD_LABELS, paths.USER_WARD_LABELS), ward):
             lines.append(f"Still needed: capture again on Territory > Incident with ward #{ward} on screen.")
     elif kind == "incident":
         label = new_label(screen, ward, templates.get("incident_details"))
-        lines.append("Saved " + _save(paths.USER_WARD_LABELS, ward, label))
+        lines += record(ward, label=label)
         if not _has((paths.WARD_BANNERS, paths.USER_WARD_BANNERS), ward):
             lines.append(f"Still needed: capture again on ward #{ward}'s screen.")
     else:
         raise CaptureError("Open the ward's screen (with Confirm) or Territory > Incident first.")
     if name or reward is not None:
-        lines.append(update_info(ward, name, reward))
+        lines += record(ward, name, reward)
     return lines
 
 

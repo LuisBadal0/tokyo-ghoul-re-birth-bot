@@ -86,8 +86,9 @@ Double-click **`TokyoGhoulBot.exe`** (or run `python app.py` from the source).
    **Start** with the same wards in the same order asks whether to continue
    from there or start over. Finishing the whole queue clears it.
 
-Click a ward's name to rename it; names are saved. When the game changes a ward, **Update a ward** captures it (see below). Turn on **Shut down the PC
-when it stops** to turn the PC off when the bot stops by itself or
+Click a ward's name to rename it; names are saved. When the game changes a
+ward, the bot updates it (see below). Turn on **Shut down the PC when it
+stops** to turn the PC off when the bot stops by itself or
 because of an error (not when you stop it).
 
 Whenever the bot stops without you (finished, stuck, emulator gone, or an
@@ -174,10 +175,20 @@ mode's next quest). It acts on the first rule whose image is on screen.
   reads its banner (top right): its colour and its title (Kagune, Quinque,
   Growth, Gold, Common Front, from `data/wards/titles`). If the banner no
   longer looks like the saved one *and* its colour or title is not what the
-  ward's name in `wards.json` says, the game has changed that ward: the bot
-  logs what it looks like now, saves the screen in `unknown/`, goes back
-  without pressing **Confirm** and moves on to the next ward. The app marks
-  the ward **CHANGED** and shows a warning at the top.
+  ward's name in `wards.json` says, the game has changed that ward. When the
+  banner is a normal ward's (a colour and one of those titles) and two
+  screenshots in a row agree, the bot updates the ward by itself: it saves the
+  new banner and name ("Updated ward #20: it is now the Blue Quinque Ward"),
+  the card follows, and it plays the ward. Otherwise (an event's banner such
+  as "One Who Devours", or exactly another ward's banner) it logs what it
+  looks like, saves the screen in `unknown/`, goes back without pressing
+  **Confirm** and moves on to the next ward; the app marks the ward
+  **CHANGED** and shows a warning at the top.
+- **Scan wards**: opens each ward in **Territory > Incident**, reads its number
+  from "Ward #NN" and its banner, updates the wards the game changed and adds
+  the ones it has never seen (with their "#NN" label from the list), then goes
+  back for the next row and stops when every row is done. The log ends with
+  what it found.
 - **Strike**: from another tab it taps **Territory**, then **Strike**. In the
   Strike list it opens the **Details** of the row whose yellow line reads
   "Multiplies the ATK of ghoul allies by 1.4". On the ward's screen it taps **>**
@@ -206,12 +217,19 @@ Game updates can move wards to other numbers. The app lists the wards in
 
 ### Adding or updating a ward
 
-When the app marks a ward **CHANGED**, first look at the screen saved in
-`unknown/`. An event (such as "One Who Devours") often uses a ward's banner
-for a few hours; the bot skips the ward meanwhile and plays it again once the
-event ends, so nothing needs changing. When the ward really changed, or a new
-ward number appears, press **Update a ward** (above the ward list, or in the
-warning bar) with BlueStacks open and the bot stopped:
+Wards update by themselves while the bot plays them (see **Changed wards**
+above). To check every ward at once, press **Update wards** (above the ward
+list, or in the warning bar) and **Scan wards**, with BlueStacks open and the
+bot stopped. A scan adds new ward numbers too.
+
+The bot reads a ward number by comparing its digits with the "Ward #NN"
+headers it already has, so it never guesses a digit it has not seen: the
+first ward with a 5 or a 6 (none so far) has to be added by hand once, and
+scans read it after that. It also leaves a ward alone when its banner is an
+event's, such as "One Who Devours", which borrows a ward for a few hours; the
+bot plays that ward again once the event ends.
+
+To add or fix one ward by hand, use the lower part of **Update wards**:
 
 1. In the game, open the ward's screen (the one with **Confirm**). Type the
    ward's number and what it is now ("Red Quinque Ward"), and press
@@ -224,15 +242,19 @@ warning bar) with BlueStacks open and the bot stopped:
 It cuts the pictures where the bot reads them, so they always fit. It refuses
 another ward's screen, a banner that is another ward's (an event), and a name
 the banner does not match; **Save even if the banner looks wrong** keeps it
-anyway. What you capture goes in `data/wards` next to the exe, is kept across
-updates and wins over the pictures the app ships.
+anyway.
+
+Whatever is updated, by the bot or by hand, goes in `data/wards` next to the
+exe (`captured.json` and the pictures), is kept across app updates and wins
+over the wards the app ships.
 
 From the source folder the same is a command, which writes to the project's
 `data/wards` (to commit, then rebuild the exe):
 `python -m tgbot.capture_ward 24 --name "Red Quinque Ward" --reward "weapon mods"`
 on the ward's screen, then `python -m tgbot.capture_ward 24` on the Incident
 list. `--force` saves a banner that looks wrong; `--screen shot.png` reads a
-saved screenshot instead of the emulator.
+saved screenshot instead of the emulator. `python bot.py --mode scan` runs a
+scan, and a scan or a run from source also writes there.
 
 ### Teaching it a new button
 
@@ -295,6 +317,7 @@ tgbot/                the code
   banner.py             reads a ward's banner to notice a changed ward
   capture.py            saves a new template from the screen
   capture_ward.py       saves a ward's header, banner, label and name
+  scan.py               scan mode: reads every ward, updates and adds wards
   notify.py             Windows notification when the bot stops
   updater.py            signed in-app updates
   selftest.py           offline checks of a built exe (--self-test)

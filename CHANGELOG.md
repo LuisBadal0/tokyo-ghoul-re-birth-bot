@@ -10,6 +10,19 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Added
+
+- The bot keeps up with the game's wards. When a ward it plays has become
+  another kind (say Red Kagune to Blue Quinque), it reads the new banner,
+  updates the ward's name and picture, and plays it instead of skipping it.
+  Event banners such as "One Who Devours" are still left alone.
+- **Update wards** (above the ward list) has **Scan wards**: the bot opens
+  every ward in Territory → Incident, updates the ones the game changed and
+  adds new ward numbers, then says what it found. One ward can also be
+  captured by hand there: open its screen in the game, type its number and
+  name, and press **Capture**.
+- What is updated is saved next to the app and kept across updates.
+
 ## [1.6.0] - 2026-12-01
 
 ### Added

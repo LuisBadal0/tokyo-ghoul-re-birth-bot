@@ -120,6 +120,20 @@ def check(banner, saved, name, titles):
     return bool(wrong), seen
 
 
+# What each kind of ward gives, for the cards.
+REWARDS = {"kagune": "weapon mods", "quinque": "weapon mods", "growth": "character upgrades",
+           "gold": "credits", "common front": ""}
+
+
+def name_for(seen_colour, seen_kind):
+    """The ward's name from what its banner shows ("Blue Quinque Ward",
+    "Gold Ward"), or None when the banner is not a normal ward (an event's,
+    or one that cannot be read)."""
+    if seen_kind in ("kagune", "quinque"):
+        return f"{seen_colour.title()} {seen_kind.title()} Ward" if seen_colour else None
+    return {"growth": "Growth Ward", "gold": "Gold Ward", "common front": "Common Front"}.get(seen_kind)
+
+
 def banner_path(ward):
     """The ward's banner picture: the one you captured, else the shipped one, else None."""
     for folder in (paths.USER_WARD_BANNERS, paths.WARD_BANNERS):

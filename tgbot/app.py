@@ -99,10 +99,13 @@ class WhatsNew(tk.Toplevel):
 
 
 class UpdateWard(tk.Toplevel):
-    """"Update a ward": capture a new or changed ward from the game. The
-    capture runs as a child process (`--capture-ward`, tgbot/capture_ward.py),
-    like the bot, and saves to your data/wards folder; the cards then show it."""
+    """"Update wards": scan every ward (the bot in --mode scan), or capture
+    one new or changed ward by hand. The capture runs as a child process
+    (`--capture-ward`, tgbot/capture_ward.py), like the bot, and saves to your
+    data/wards folder; the cards then show it."""
 
+    SCAN = ("The bot opens each ward in Territory > Incident, reads its number and banner, updates the "
+            "wards the game changed and adds new ones. It takes a few minutes; the log says what it found.")
     STEPS = ("1.  In the game, open the ward's screen (the one with Confirm) and press Capture.\n"
              "2.  A new ward number only: open Territory > Incident, scroll until its row shows next to "
              "a ward the bot knows, and press Capture again.")
@@ -112,7 +115,7 @@ class UpdateWard(tk.Toplevel):
     def __init__(self, app, ward=None):
         super().__init__(app, bg=ui.BG)
         self.withdraw()
-        self.title("Update a ward")
+        self.title("Update wards")
         self.transient(app)
         self.resizable(False, False)
         self.app = app
@@ -121,10 +124,22 @@ class UpdateWard(tk.Toplevel):
 
         box = tk.Frame(self, bg=ui.BG)
         box.pack(fill="both", expand=True, padx=24, pady=(20, 18))
-        tk.Label(box, text="Update a ward", bg=ui.BG, fg=ui.TEXT,
+        tk.Label(box, text="Update wards", bg=ui.BG, fg=ui.TEXT,
                  font=("Bahnschrift SemiBold", 17)).pack(anchor="w")
+
+        scan = tk.Frame(box, bg=ui.PANEL, highlightthickness=1, highlightbackground=ui.BORDER)
+        scan.pack(fill="x", pady=(12, 16))
+        words = tk.Frame(scan, bg=ui.PANEL)
+        words.pack(side="left", fill="x", expand=True, padx=(14, 10), pady=12)
+        tk.Label(words, text="SCAN EVERY WARD", bg=ui.PANEL, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
+        tk.Label(words, text=self.SCAN, bg=ui.PANEL, fg=ui.TEXT, font=ui.font(10), justify="left",
+                 wraplength=400).pack(anchor="w", pady=(4, 0))
+        self.scan_btn = ui.Button(scan, "Scan wards", self.scan)
+        self.scan_btn.pack(side="right", padx=14)
+
+        tk.Label(box, text="OR ONE WARD BY HAND", bg=ui.BG, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
         tk.Label(box, text=self.STEPS, bg=ui.BG, fg=ui.TEXT, font=ui.font(10), justify="left",
-                 wraplength=540).pack(anchor="w", pady=(10, 6))
+                 wraplength=540).pack(anchor="w", pady=(6, 6))
         tk.Label(box, text=self.EVENT_NOTE, bg=ui.BG, fg=ui.MUTED, font=ui.font(9), justify="left",
                  wraplength=540).pack(anchor="w", pady=(0, 14))
 
@@ -212,6 +227,15 @@ class UpdateWard(tk.Toplevel):
         if self.force.get():
             cmd.append("--force")
         return cmd
+
+    def scan(self):
+        if self.busy:
+            return
+        if self.app.running:
+            self.show("Stop the bot first: the scan needs the game to itself.", ui.AMBER)
+            return
+        self.close()
+        self.app.scan_wards()
 
     def capture(self):
         if self.busy:
@@ -488,7 +512,7 @@ class App(tk.Tk):
         self.run_pos = 0     # index of the ward being played
         self.count_base = 0  # runs of the queue done before this session
         self.seen_version = None  # the last version whose "What's new" was shown
-        self.update_ward_window = None  # the "Update a ward" window, while open
+        self.update_ward_window = None  # the "Update wards" window, while open
 
         self._build_header()
         self._build_log()
@@ -564,7 +588,7 @@ class App(tk.Tk):
                  fg=ui.AMBER, font=ui.font(10, "bold"), anchor="w").pack(side="left", padx=12, pady=8)
         tk.Label(self.changed_bar, text="Wards marked CHANGED are skipped. Their screens are saved in unknown/.",
                  bg=ui.PANEL, fg=ui.MUTED, font=ui.font(9), anchor="w").pack(side="left", pady=8)
-        ui.Button(self.changed_bar, "Update a ward", self.open_update_ward, kind="ghost", size=9, padx=10,
+        ui.Button(self.changed_bar, "Update wards", self.open_update_ward, kind="ghost", size=9, padx=10,
                   pady=3).pack(side="right", padx=10)
         self._mode_bar = bar
         self.mode_switch = ui.Segmented(bar, [("wards", "Territory wards"), ("story", "Story"),
@@ -583,7 +607,7 @@ class App(tk.Tk):
         head = tk.Frame(self.wards_panel, bg=ui.BG)
         head.pack(fill="x", pady=(0, 8))
         tk.Label(head, text="Click wards to queue them.", bg=ui.BG, fg=ui.MUTED, font=ui.font(9)).pack(side="left")
-        ui.Button(head, "Update a ward", self.open_update_ward, kind="subtle", size=9, padx=10,
+        ui.Button(head, "Update wards", self.open_update_ward, kind="subtle", size=9, padx=10,
                   pady=3).pack(side="right")
         ui.Button(head, "Clear queue", self._clear, kind="subtle", size=9, padx=10, pady=3).pack(side="right",
                                                                                                  padx=(0, 6))
@@ -802,7 +826,7 @@ class App(tk.Tk):
 
     # ---------- updating a ward ----------
     def open_update_ward(self):
-        """The "Update a ward" window, for the first ward marked CHANGED if any."""
+        """The "Update wards" window, for the first ward marked CHANGED if any."""
         if self.update_ward_window is not None:
             self.update_ward_window.lift()
             return
@@ -1291,6 +1315,23 @@ class App(tk.Tk):
         except ValueError as e:
             messagebox.showwarning(TITLE, str(e))
             return
+        self._launch(cmd)
+
+    def scan_wards(self):
+        """Start the bot in scan mode: it opens every ward in the Incident
+        list and updates the ones the game changed or added. The cards follow
+        its log; the ward queue and its saved progress are left alone."""
+        if self.running:
+            return
+        self.save_names()
+        self.run_queue, self.run_pos, self.count_base, self.total = [], 0, 0, 0
+        self._launch(self.program() + ["--bot", "--control", "--mode", "scan"])
+        self.run_shutdown = False  # a scan is started at the PC, and short
+        self.now_lbl.configure(text="Scanning the wards")
+        self._refresh_subtitle()
+
+    def _launch(self, cmd):
+        """Run the bot with `cmd` and follow it."""
         self._store()
         if self.run_queue:
             self._save_progress()  # starting over clears the old counts
@@ -1440,6 +1481,7 @@ class App(tk.Tk):
         state, text = {
             "runs": ("finished", "Finished: every quest in the queue is done"),
             "story_done": ("finished", "Finished: the story is caught up"),
+            "scan_done": ("finished", "Finished: every ward in the Incident list is checked"),
             "no_souls": ("finished", "Finished: fewer than 5 souls left"),
             "no_strike_ward": ("error", "Stopped: no Strike ward gives x1.4 ATK"),
             "stuck": ("error", "Stopped: stuck on a screen it does not know"),
@@ -1518,6 +1560,9 @@ class App(tk.Tk):
             self._set_shutdown_pending(True)
         elif msg.startswith("Pause/Resume is not available"):
             self.pause_btn.set_enabled(False)
+        elif re.match(r"(Updated|Added) ward #\d+: ", msg):
+            # The bot saved what the game changed: show it on the cards now.
+            self.reload_wards(int(re.search(r"#(\d+)", msg).group(1)))
         elif re.match(r"Ward #(\d+) is no longer the ", msg):
             self._ward_changed(int(re.match(r"Ward #(\d+)", msg).group(1)))
         elif re.match(r"Ward #(\d+) is not in the Incident list", msg):

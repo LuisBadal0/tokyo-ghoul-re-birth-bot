@@ -1,4 +1,4 @@
-"""The "Update a ward" window: what it asks the capture to do, and what it
+"""The "Update wards" window: what it asks the capture to do, and what it
 shows afterwards.
 
 Offline: no Tk window and no emulator. The one child process started here
@@ -31,7 +31,7 @@ class FakeVar:
 
 
 class Window:
-    """The parts of the "Update a ward" window that decide and report, without Tk."""
+    """The parts of the "Update wards" window that decide and report, without Tk."""
     ward = UpdateWard.ward
     command = UpdateWard.command
     finished = UpdateWard.finished

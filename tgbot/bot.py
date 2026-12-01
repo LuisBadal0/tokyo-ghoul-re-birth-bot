@@ -10,6 +10,7 @@ template is on screen. Rules whose template image is missing are skipped.
     python bot.py --mode ward                         repeat the open Territory ward on A
     python bot.py --mode strike                       Strike: the x1.4 ATK ward, Soul Bonus x5, again and again
     python bot.py --mode strike --buy-souls --max-refills 5   ...and buy souls with 1 Kaku Gem, up to 5 times
+    python bot.py --mode scan                         open every ward, update the ones the game changed or added
     python bot.py --runs 30 --shutdown                stop after 30 quests, then turn the PC off
     python bot.py --test                              show what it sees once, without tapping
 
@@ -31,6 +32,7 @@ from . import paths
 from .common import Finished, log, shutdown_pc
 from .device import Device
 from .notify import notify_stop
+from .scan import Scan
 from .story import BOOKS, Story
 from .strike import Strike
 from .vision import check, load_templates, save_unknown
@@ -156,6 +158,7 @@ def run(args):
     story = Story(templates, default_thr, args.book, args.story_difficulty)
     wards = Wards(templates, args.wards, args.difficulty)
     strike = Strike(templates, args.buy_souls, args.max_refills)
+    scan = Scan(templates)
     if not args.test:
         setup_hotkeys()
         if args.control:
@@ -169,18 +172,18 @@ def run(args):
             print("The PC will shut down when the bot stops by itself or because of an error "
                   "(not when you press F10).")
         print("Running. F8 = pause/resume, F10 or Ctrl+C = quit.", flush=True)
-        {"story": story, "strike": strike}.get(args.mode, wards).announce()
+        {"story": story, "strike": strike, "scan": scan}.get(args.mode, wards).announce()
 
     counts = {}
     state["started"] = True  # set-up went fine: errors from here on are mid-run
     try:
-        return _loop(args, cfg, dev, rules, templates, story, wards, strike, counts)
+        return _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan)
     finally:
         if not args.test:
             print("Actions:", counts, flush=True)
 
 
-def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts):
+def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=None):
     default_thr = cfg.get("threshold", 0.85)
     stuck_after = cfg.get("unknown_after_seconds", 45)
     give_up_after = cfg.get("give_up_after_minutes", 10) * 60
@@ -231,6 +234,8 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts):
                     print("  " + wards.describe(screen, action))
                 elif action in ("strike_list", "strike_ward"):
                     print("  " + strike.describe(screen, action))
+                elif action in ("scan_list", "scan_ward") and scan:
+                    print("  " + scan.describe(screen, action))
             return "test"
 
         if matched == "cooldown":
@@ -260,6 +265,8 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts):
                 "strike_ward": lambda: strike.strike_ward(screen),
                 "recover_souls": lambda: strike.recover_souls(),
                 "confirm_soul_recovery": lambda: strike.confirm_soul_recovery(screen),
+                "scan_list": lambda: scan.scan_list(dev),
+                "scan_ward": lambda: scan.scan_ward(screen),
             }
             action = rule.get("action")
             if action in actions:
@@ -318,7 +325,8 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="bot.py", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--mode", default="story", choices=modes(),
-                   help="what to play: story (default), ward or strike")
+                   help="what to play: story (default), ward or strike; scan reads every ward and "
+                        "updates the ones the game changed or added")
     p.add_argument("--wards", nargs="+", metavar="WARD:RUNS[:DIFF]",
                    help="ward queue, e.g. --wards 14:30 2:50:B  (ward 14 thirty times, then ward 2 "
                         "fifty times on B); implies --mode ward")

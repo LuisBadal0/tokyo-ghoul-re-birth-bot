@@ -9,7 +9,7 @@ are told apart.
 
 data/wards/wards.json holds what each ward is ("Purple Kagune Ward", ...);
 the app lists only the wards in it, grouped by the colour in that name.
-Wards you captured from the game (tgbot/capture_ward.py, "Update a ward" in
+Wards you captured from the game (tgbot/capture_ward.py, "Update wards" in
 the app) are added to it, and their pictures win over the shipped ones.
 
 The game can change what a ward is. Before playing a queued ward, the bot
@@ -117,6 +117,68 @@ def ward_on_screen(screen, headers):
     return best_match(screen[310:375, 30:260], headers)
 
 
+HEADER_BOX = (45, 320, 240, 365)  # where a saved "Ward #NN" header is cut from (x1, y1, x2, y2)
+
+
+def header_of(screen):
+    x1, y1, x2, y2 = HEADER_BOX
+    return screen[y1:y2, x1:x2].copy()
+
+
+# Reading the number in "Ward #NN": the digits sit in fixed cells after "#",
+# in the same place whatever the number. Each cell is compared with the
+# digits of the saved headers: a digit seen before matches exactly (1.0),
+# any other scores under 0.8. So a digit that no saved ward has yet (say the
+# 5 of a first #15) is not guessed: the ward is added by hand once, and its
+# digits are known from then on.
+DIGIT_X, DIGIT_W, DIGIT_H = 120, 21, 36  # first cell inside the header; cell size
+SAME_DIGIT = 0.93
+
+
+def _cells(header):
+    """The digit cells of a header, text white on black, until an empty one."""
+    cells = []
+    for i in range(3):
+        x = DIGIT_X + DIGIT_W * i
+        cell = header[:DIGIT_H, x:x + DIGIT_W]
+        if cell.shape[1] < DIGIT_W:
+            break
+        text = ((cell.min(axis=2) > 195) * 255).astype(np.uint8)
+        if np.count_nonzero(text) < 15:
+            break
+        cells.append(cv2.GaussianBlur(text, (3, 3), 0))
+    return cells
+
+
+def digit_library(headers):
+    """{digit: [cell images]} from saved headers {ward number: image}."""
+    library = {}
+    for n, image in headers.items():
+        cells = _cells(image)
+        if len(cells) == len(str(n)):
+            for digit, cell in zip(str(n), cells):
+                library.setdefault(digit, []).append(cell)
+    return library
+
+
+def read_number(header, headers):
+    """The ward number in a "Ward #NN" header, or None when a digit is not
+    one the saved headers show."""
+    library = digit_library(headers)
+    cells = _cells(header)
+    if not cells or not library:
+        return None
+    digits = ""
+    for cell in cells:
+        scores = {d: max(float(cv2.matchTemplate(cell, c, cv2.TM_CCOEFF_NORMED)[0, 0]) for c in seen)
+                  for d, seen in library.items()}
+        best = max(scores, key=scores.get)
+        if scores[best] < SAME_DIGIT:
+            return None
+        digits += best
+    return int(digits) if digits[0] != "0" else None
+
+
 # ---------- the Incident list ----------
 
 def details_rows(screen, details_tpl):
@@ -129,6 +191,33 @@ def details_rows(screen, details_tpl):
             ys.append(y)
     th = details_tpl.shape[0]
     return [LIST_TOP + int(y) + th // 2 for y in ys]
+
+
+LABEL_W, LABEL_H = 115, 50  # a saved "#NN" label
+
+
+def list_rows(screen, details_tpl, labels):
+    """The whole rows of the Incident list on screen, top to bottom:
+    [(y of its Details button, ward or None if no saved label matches,
+    (x, y) of the matching label inside the area read, or None)]."""
+    rows = []
+    for dy in details_rows(screen, details_tpl):
+        if dy - 80 < LIST_TOP or dy + 15 > LIST_BOTTOM:
+            continue  # label cut off at the edge of the list
+        area = screen[dy - 80:dy + 10, 70:205]
+        ward = best_match(area, labels)
+        where = None
+        if ward is not None:
+            _, _, _, where = cv2.minMaxLoc(cv2.matchTemplate(area, labels[ward], cv2.TM_CCOEFF_NORMED))
+        rows.append((dy, ward, where))
+    return rows
+
+
+def cut_label(screen, dy, where):
+    """The "#NN" label of the row at `dy`, cut where a known label sits
+    inside the area read (`where`, from list_rows)."""
+    x, y = 70 + where[0], dy - 80 + where[1]
+    return screen[y:y + LABEL_H, x:x + LABEL_W].copy()
 
 
 def visible_wards(screen, details_tpl, labels):
@@ -169,6 +258,48 @@ def find_ward(dev, ward, details_tpl, labels, max_steps=12):
 
 # ---------- the queue ----------
 
+# ---------- a ward the game changed ----------
+
+def changed_to(picture, ward, titles):
+    """What `ward` is now, from its banner ("Blue Quinque Ward"), or None when
+    the banner is not a normal ward's: an event's (no ward title), or exactly
+    another ward's saved banner (it could be either ward)."""
+    banners = load_numbered(paths.WARD_BANNERS, paths.USER_WARD_BANNERS)
+    if any(n != ward and banner.same_picture(picture, image) for n, image in banners.items()):
+        return None
+    return banner.name_for(banner.colour(picture), banner.kind(picture, titles))
+
+
+def reward_of(name):
+    return banner.REWARDS.get(banner.expected(name)[1], "")
+
+
+def learn(screen, ward, name, old="", header=False, label=None):
+    """Save what `ward` is now: its banner (and its header and label for a
+    new ward) and its name, in your wards folder. The app follows the log line."""
+    from .capture_ward import record
+    record(ward, name, reward_of(name), header=header_of(screen) if header else None,
+           picture=banner.crop(screen), label=label)
+    if old:
+        log(f"Updated ward #{ward}: it is now the {name} (was the {old}).")
+    else:
+        log(f"Added ward #{ward}: the {name}.")
+
+
+class TwoReads:
+    """Acts on what a screen shows only when two screenshots in a row read
+    the same: a banner's moving effects must not rename a ward."""
+
+    def __init__(self):
+        self.last, self.tries = {}, {}
+
+    def agree(self, key, value):
+        same = key in self.last and self.last[key] == value
+        self.last[key] = value
+        self.tries[key] = self.tries.get(key, 0) + 1
+        return same
+
+
 def parse_queue(items, default_difficulty):
     """["14:30", "2:50:B"] -> [{"ward": 14, "runs": 30, "difficulty": "A"}, ...]"""
     queue = []
@@ -205,6 +336,7 @@ class Wards:
         self.shipped = {n: v.get("name", "") for n, v in game_info().items() if isinstance(v, dict)}
         self.titles = banner.load_titles()
         self.checked = set()  # wards whose banner was read this session
+        self.reads = TwoReads()  # a changed ward is updated only when two screenshots agree
         self.changed = []     # wards left out: the game changed them
         self.finish = None    # the run ends once the bot is back on the Incident list
 
@@ -279,10 +411,23 @@ class Wards:
                 label = f"leave_ward_{on}"
                 return {"tap_at": BACK_BUTTON, "label": label, "name": label}
             if on not in self.checked:
-                self.checked.add(on)
                 changed, seen = self.ward_changed(screen, on)
                 if changed:
-                    return self._skip_changed(screen, cleared, seen)
+                    now = changed_to(banner.crop(screen), on, self.titles)
+                    if now is None:  # an event's banner, or not a ward's: leave the ward alone
+                        self.checked.add(on)
+                        return self._skip_changed(screen, cleared, seen)
+                    if not self.reads.agree(on, now):
+                        if self.reads.tries[on] <= 3:  # read it again on the next screenshot
+                            label = f"read_ward_{on}_again"
+                            return {"tap": False, "label": label, "name": label}
+                        self.checked.add(on)  # it keeps reading differently: not sure enough
+                        return self._skip_changed(screen, cleared, seen)
+                    learn(screen, on, now, self.shipped.get(on, ""))
+                    if self.names.get(on) == self.shipped.get(on):
+                        self.names[on] = now
+                    self.shipped[on] = now
+                self.checked.add(on)
             want = self.target["difficulty"]
 
         if selected_difficulty(screen) != want:
