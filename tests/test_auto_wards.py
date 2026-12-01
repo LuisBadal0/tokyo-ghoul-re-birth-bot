@@ -111,15 +111,16 @@ class ListReadingTests(unittest.TestCase):
     "#8", and was taken for #8, so a scan skipped ward #5 as seen."""
 
     LABEL_5 = cv2.imread(os.path.join(os.path.dirname(__file__), "fixtures", "ward_label_5.png"))
+    WITHOUT_5 = {n: label for n, label in LABELS.items() if n != 5}  # #5 not saved (yet)
 
     def test_a_ward_with_no_saved_label_is_not_taken_for_a_look_alike(self):
         screen = incident_screen([LABELS[8], self.LABEL_5, LABELS[3]])
-        rows = wards.list_rows(screen, TEMPLATES["incident_details"], LABELS)
+        rows = wards.list_rows(screen, TEMPLATES["incident_details"], self.WITHOUT_5)
         self.assertEqual([ward for _, ward, _ in rows], [8, None, 3])
 
     def test_a_run_never_opens_it_for_the_look_alike(self):
         screen = incident_screen([self.LABEL_5])
-        self.assertEqual(wards.visible_wards(screen, TEMPLATES["incident_details"], LABELS), {})
+        self.assertEqual(wards.visible_wards(screen, TEMPLATES["incident_details"], self.WITHOUT_5), {})
 
     def test_every_saved_label_still_reads_as_its_ward(self):
         screen_rows = sorted(LABELS)
