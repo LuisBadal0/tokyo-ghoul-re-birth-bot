@@ -92,8 +92,8 @@ version's format, and that `CHANGELOG.md` has a dated section for it.
   player name: never commit them or put them in an issue or pull request.
 - Data the app ships (rules, images, ward names) is under `data/` and is packed
   into the exe. Files the person changes (`data/app_settings.json`,
-  `data/progress.json`, renamed wards, and wards updated in the app or by the
-  bot: `data/wards/captured.json` and pictures in `data/wards/`) are written
+  `data/progress.json`, and wards the bot updated: `data/wards/captured.json`
+  and pictures in `data/wards/`) are written
   next to the exe and are never committed. Run from source, updated wards go
   into the shipped `data/wards` itself, to commit on purpose.
 - After changing `tgbot/app.py`, `tgbot/ui.py` or anything the exe packs,

@@ -4,8 +4,8 @@ The released TokyoGhoulBot.exe carries everything it reads (rules, button
 images, ward pictures) inside itself, so the exe works on its own and an
 update brings new rules and images with it. What you change is kept in a
 data/ folder next to the exe (created when needed), which updates never touch:
-the app's last choices, the saved ward-queue progress, renamed wards and
-wards captured from the game.
+the app's last choices, the saved ward-queue progress and the wards the bot
+updated from the game.
 
 Run from source, both are the project's data/ folder.
 """
@@ -40,7 +40,6 @@ USER_DATA = os.path.join(ROOT, "data")
 SETTINGS = os.path.join(USER_DATA, "app_settings.json")    # the app's last choices
 PROGRESS = os.path.join(USER_DATA, "progress.json")        # runs done in the ward queue, to continue
 USER_WARDS = os.path.join(USER_DATA, "wards")
-USER_WARD_INFO = os.path.join(USER_WARDS, "wards.json")         # wards you renamed
 # Wards the bot updated from the game (a scan, or a run): what each is now
 # (name, reward) and its pictures. They win over the shipped ones. Run from
 # source these are the shipped files themselves.

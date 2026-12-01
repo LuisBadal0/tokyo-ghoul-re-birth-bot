@@ -1,8 +1,7 @@
 """The launcher window (TokyoGhoulBot.exe, or  python app.py).
 
 Click wards to queue them, in the order you want them played, set how many
-runs and which difficulty, and press Start. Ward names are editable and saved
-to data/wards/wards.json. The bot runs as a second process of the same
+runs and which difficulty, and press Start. The bot runs as a second process of the same
 program (`--bot ...`), so its output can be shown here and Stop can end it.
 """
 import json
@@ -132,13 +131,10 @@ class WardCard(tk.Frame):
         # Shown when the bot found this ward is no longer what its name says.
         self.changed_lbl = tk.Label(numrow, text="CHANGED", bg=ui.CARD, fg=ui.AMBER, font=ui.font(8, "bold"),
                                     cursor="hand2")
-        self.entry = tk.Entry(text, textvariable=self.name, width=17, font=ui.font(11, "bold"), bg=ui.CARD,
-                              fg=ui.TEXT, insertbackground=ui.TEXT, relief="flat", highlightthickness=1,
-                              highlightbackground=ui.CARD, highlightcolor=ui.ACCENT)
-        self.entry.pack(anchor="w", pady=(1, 1), ipady=2)
-        self.entry.bind("<FocusIn>", lambda e: self.entry.configure(bg=ui.INPUT))
-        self.entry.bind("<FocusOut>", lambda e: (self._paint(), app.save_names()))
-        self.entry.bind("<Return>", lambda e: self.focus_set())
+        # The name the game gives the ward; the bot keeps it up to date.
+        name = tk.Label(text, textvariable=self.name, bg=ui.CARD, fg=ui.TEXT, font=ui.font(11, "bold"),
+                        cursor="hand2")
+        name.pack(anchor="w", pady=(2, 2))
         rew = self.reward = tk.Label(text, bg=ui.CARD, fg=ui.MUTED, font=ui.font(9), cursor="hand2")
         self._show_reward(info)
         rew.pack(anchor="w")
@@ -156,11 +152,11 @@ class WardCard(tk.Frame):
         diff_lbl.pack(anchor="w")
         ui.Segmented(diff_box, [("C", "C"), ("B", "B"), ("A", "A")], self.diff, small=True).pack(pady=(3, 0))
 
-        self.paintable = [self, self.strip, body, self.badge, banner, text, numrow, num, self.changed_lbl, rew,
-                          runs_box, runs_lbl, diff_box, diff_lbl]
-        for w in (self, body, self.badge, banner, text, numrow, num, self.changed_lbl, rew):
+        self.paintable = [self, self.strip, body, self.badge, banner, text, numrow, num, self.changed_lbl, name,
+                          rew, runs_box, runs_lbl, diff_box, diff_lbl]
+        for w in (self, body, self.badge, banner, text, numrow, num, self.changed_lbl, name, rew):
             w.bind("<Button-1>", lambda e: app.toggle(self.number))
-        for w in self.paintable + [self.entry]:
+        for w in self.paintable:
             w.bind("<Enter>", self._enter, add="+")
             w.bind("<Leave>", self._leave, add="+")
         for v in (self.runs, self.diff):
@@ -216,9 +212,6 @@ class WardCard(tk.Frame):
             w.configure(bg=bg)
         self.strip.configure(bg=ui.ACCENT if self.selected else bg)
         self.configure(highlightbackground=ui.ACCENT_DARK if self.selected else ui.BORDER)
-        if self.focus_get() is not self.entry:
-            self.entry.configure(bg=bg)
-        self.entry.configure(highlightbackground=bg)
 
     def runs_value(self):
         return self.stepper.value()
@@ -708,12 +701,6 @@ class App(tk.Tk):
         self.order.clear()
         self._refresh_order()
 
-    def save_names(self):
-        for n, card in self.cards.items():
-            self.info.setdefault(n, {})["name"] = card.name.get().strip()
-        wards.save_info(self.info)
-        self.update_summary()  # the queue panel shows the names too
-
     def _story_runs(self):
         try:
             return max(0, int(self.story_runs.get()))
@@ -1105,7 +1092,6 @@ class App(tk.Tk):
 
     def _start(self):
         try:
-            self.save_names()
             done = self._ask_continue() if self.mode.get() == "wards" else {}
             if done is None:
                 return  # cancelled
@@ -1122,7 +1108,6 @@ class App(tk.Tk):
         if self.running:
             messagebox.showinfo(TITLE, "Stop the bot first: the scan needs the game to itself.")
             return
-        self.save_names()
         self.run_queue, self.run_pos, self.count_base, self.total = [], 0, 0, 0
         self._launch(self.program() + ["--bot", "--control", "--mode", "scan"])
         self.run_shutdown = False  # a scan is started at the PC, and short
@@ -1529,7 +1514,6 @@ class App(tk.Tk):
                 messagebox.showinfo(TITLE, "Stop the bot first: the update restarts the app.")
                 return
             if u.apply():
-                self.save_names()
                 self._store()
                 self.destroy()  # the helper swaps the exe once the app has closed
             else:
@@ -1545,7 +1529,6 @@ class App(tk.Tk):
                 return
             self.stop_reason = "quit"  # you stopped it: never a crash, never a shutdown
             self._kill_bot()
-        self.save_names()
         self._store()
         self.destroy()
 

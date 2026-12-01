@@ -86,8 +86,8 @@ Double-click **`TokyoGhoulBot.exe`** (or run `python app.py` from the source).
    **Start** with the same wards in the same order asks whether to continue
    from there or start over. Finishing the whole queue clears it.
 
-Click a ward's name to rename it; names are saved. When the game changes a
-ward, the bot updates it (see below). Turn on **Shut down the PC when it
+Each card shows the ward's name in the game; when the game changes a ward,
+the bot updates it (see below). Turn on **Shut down the PC when it
 stops** to turn the PC off when the bot stops by itself or
 because of an error (not when you stop it).
 
@@ -326,7 +326,7 @@ tests/                offline tests
 ```
 
 Next to the exe, the app makes `data/` for your files (`app_settings.json`,
-`progress.json`, renamed wards) and `unknown/` for screens it did not
+`progress.json`, wards the bot updated) and `unknown/` for screens it did not
 recognise. Neither is part of the source.
 
 #### What the app's activity log shows

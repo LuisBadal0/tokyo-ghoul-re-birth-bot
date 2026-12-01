@@ -157,26 +157,7 @@ def update_info(ward, name, reward):
     paths.ensure_folder(path)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(ordered, indent=2, ensure_ascii=False))
-    if known and name:
-        _forget_old_name(ward, known.get("name"))
     return f"{done} #{ward} \"{entry['name']}\" in {_shown(path)}"
-
-
-def _forget_old_name(ward, old):
-    """The app saves every card's name with your renames, so the old name
-    is there as if you chose it, and would hide the new one. A real rename
-    (any other name) is kept."""
-    if paths.same(paths.USER_WARD_INFO, paths.WARD_INFO):
-        return  # run from source: the name was just changed in that very file
-    try:
-        with open(paths.USER_WARD_INFO, encoding="utf-8") as f:
-            mine = json.load(f)
-    except (OSError, ValueError):
-        return
-    if isinstance(mine, dict) and isinstance(mine.get(str(ward)), dict) and mine[str(ward)].get("name") == old:
-        del mine[str(ward)]
-        with open(paths.USER_WARD_INFO, "w", encoding="utf-8") as f:
-            json.dump(mine, f, indent=2, ensure_ascii=False)
 
 
 # ---------- putting it together ----------

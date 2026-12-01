@@ -67,7 +67,7 @@ def use_folders(test, shipped, mine, root):
     folder when run from source, apart in the exe) for the length of a test."""
     names = {"WARDS": "", "WARD_INFO": "wards.json", "WARD_LABELS": "labels", "WARD_HEADERS": "headers",
              "WARD_BANNERS": "banners", "WARD_TITLES": "titles"}
-    mine_names = {"USER_WARDS": "", "USER_WARD_INFO": "wards.json", "USER_WARD_CAPTURED": "captured.json",
+    mine_names = {"USER_WARDS": "", "USER_WARD_CAPTURED": "captured.json",
                   "USER_WARD_LABELS": "labels", "USER_WARD_HEADERS": "headers", "USER_WARD_BANNERS": "banners"}
     patches = [mock.patch.object(paths, k, os.path.join(shipped, v) if v else shipped) for k, v in names.items()]
     patches += [mock.patch.object(paths, k, os.path.join(mine, v) if v else mine) for k, v in mine_names.items()]
@@ -234,27 +234,6 @@ class CapturedInTheExeTests(unittest.TestCase):
         bot = wards.Wards(TEMPLATES, ["20:1"], "A")
         self.assertEqual(bot.shipped[20], "Blue Quinque Ward")
         self.assertFalse(bot.ward_changed(screen, 20)[0])
-
-    def test_a_name_you_gave_the_ward_is_kept(self):
-        os.makedirs(self.mine)
-        with open(paths.USER_WARD_INFO, "w", encoding="utf-8") as f:
-            json.dump({"20": {"name": "My farm"}}, f)
-        self.capture(ward_screen(load_numbered(paths.WARD_HEADERS)[20], shining(banner.saved_banner(3))), 20,
-                     name="Blue Quinque Ward")
-        self.assertEqual(wards.load_info()[20]["name"], "My farm")
-        self.assertEqual(wards.game_info()[20]["name"], "Blue Quinque Ward")
-
-    def test_the_old_name_the_app_saved_gives_way_to_the_new_one(self):
-        # The app saves every card's name, so #20's old name is in your file
-        # as if you had chosen it.
-        os.makedirs(self.mine)
-        with open(paths.USER_WARD_INFO, "w", encoding="utf-8") as f:
-            json.dump({"20": {"name": "Red Kagune Ward"}, "3": {"name": "Blue Quinque Ward"}}, f)
-        self.capture(ward_screen(load_numbered(paths.WARD_HEADERS)[20], shining(banner.saved_banner(3))), 20,
-                     name="Blue Quinque Ward")
-        self.assertEqual(wards.load_info()[20]["name"], "Blue Quinque Ward")
-        with open(paths.USER_WARD_INFO, encoding="utf-8") as f:
-            self.assertEqual(json.load(f), {"3": {"name": "Blue Quinque Ward"}})  # the others stay
 
     def test_a_new_ward_is_listed_and_found_on_the_incident_list(self):
         header, label = noise(45, 195, 1), noise(50, 115, 2)

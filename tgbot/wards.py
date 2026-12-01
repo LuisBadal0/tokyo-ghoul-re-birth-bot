@@ -17,7 +17,6 @@ reads its banner once (tgbot/banner.py); if the ward is no longer what its
 name says, it goes back without pressing Confirm and moves on.
 """
 import json
-import os
 import time
 
 import cv2
@@ -66,15 +65,9 @@ def load_pictures():
 
 
 def load_info():
-    """{ward number: {"name": ..., "reward": ...}}: the wards in the game
-    (game_info), with the names you gave them. Only those wards are listed, so
-    an update can add or remove wards without your file getting in the way."""
-    info = game_info()
-    if not paths.same(paths.USER_WARD_INFO, paths.WARD_INFO):
-        for n, mine in _read(paths.USER_WARD_INFO).items():
-            if n in info and isinstance(mine, dict) and mine.get("name"):
-                info[n] = dict(info[n], name=mine["name"])
-    return info
+    """{ward number: {"name": ..., "reward": ...}}: the wards the app lists,
+    named as they are in the game (game_info)."""
+    return game_info()
 
 
 COLOURS = ("red", "yellow", "green", "blue", "purple")
@@ -84,8 +77,7 @@ KINDS = ("kagune", "quinque")
 def by_colour(numbers):
     """Ward numbers in the order the app lists them: by colour (red, yellow,
     green, blue, purple), Kagune before Quinque, then the wards without a
-    colour (Growth, Gold, Common Front) by number. It reads the game names,
-    so renaming a ward in the app does not move it."""
+    colour (Growth, Gold, Common Front) by number."""
     shipped = game_info()
 
     def key(n):
@@ -97,11 +89,6 @@ def by_colour(numbers):
 
     return sorted(numbers, key=key)
 
-
-def save_info(info):
-    paths.ensure_folder(paths.USER_WARD_INFO)
-    with open(paths.USER_WARD_INFO, "w", encoding="utf-8") as f:
-        json.dump({str(k): info[k] for k in sorted(info)}, f, indent=2, ensure_ascii=False)
 
 
 # ---------- the ward screen ----------
@@ -344,7 +331,7 @@ class Wards:
         self.select_tries = 0
         self.skipped = []  # wards left out: no active incident
         self.names = {n: v.get("name", "") for n, v in load_info().items()}
-        # What each ward should be: the game names, not the ones you gave them.
+        # What each ward should be (the same names; kept apart for the log).
         self.shipped = {n: v.get("name", "") for n, v in game_info().items() if isinstance(v, dict)}
         self.titles = banner.load_titles()
         self.checked = set()  # wards whose banner was read this session
@@ -436,9 +423,7 @@ class Wards:
                         self.checked.add(on)  # it keeps reading differently: not sure enough
                         return self._skip_changed(screen, cleared, seen)
                     learn(screen, on, now, self.shipped.get(on, ""))
-                    if self.names.get(on) == self.shipped.get(on):
-                        self.names[on] = now
-                    self.shipped[on] = now
+                    self.names[on] = self.shipped[on] = now
                 self.checked.add(on)
             want = self.target["difficulty"]
 
