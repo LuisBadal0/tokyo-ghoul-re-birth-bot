@@ -10,6 +10,14 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Added
+
+- **Strike** mode: the bot opens Territory → Strike, picks the ward that
+  multiplies the ATK of ghoul allies by 1.4, sets the Soul Bonus to x5 and
+  fights the Strong opponent, again and again. It stops when fewer than 5 souls
+  are left and never buys souls with Kaku gems. Choose **Strike** at the top of
+  the app, and how many quests to play (0 = until the souls run out).
+
 ## [1.5.0] - 2026-11-30
 
 ### Changed

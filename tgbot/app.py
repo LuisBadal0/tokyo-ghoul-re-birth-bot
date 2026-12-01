@@ -285,6 +285,7 @@ class App(tk.Tk):
         self.story_runs = tk.StringVar(value="0")
         self.book = tk.StringVar(value="tg")
         self.story_diff = tk.StringVar(value="normal")
+        self.strike_runs = tk.StringVar(value="0")
         self.shutdown = tk.BooleanVar()
         self.delay = tk.StringVar(value="60")
         self.total = 0  # quests this run will play (0 = open-ended)
@@ -377,7 +378,8 @@ class App(tk.Tk):
         tk.Label(self.changed_bar, text="Wards marked CHANGED are skipped. Their screens are saved in unknown/.",
                  bg=ui.PANEL, fg=ui.MUTED, font=ui.font(9), anchor="w").pack(side="left", pady=8)
         self._mode_bar = bar
-        self.mode_switch = ui.Segmented(bar, [("wards", "Territory wards"), ("story", "Story")], self.mode,
+        self.mode_switch = ui.Segmented(bar, [("wards", "Territory wards"), ("story", "Story"),
+                                              ("strike", "Strike")], self.mode,
                                         command=self._mode_changed)
         self.mode_switch.pack(side="left")
         self.summary = tk.Label(bar, bg=ui.BG, fg=ui.MUTED, font=ui.font(10), anchor="e")
@@ -474,6 +476,25 @@ class App(tk.Tk):
                  font=ui.font(9)).pack(anchor="w")
         for v in (self.story_runs, self.book, self.story_diff):
             v.trace_add("write", lambda *a: self.update_summary())
+
+        # Strike: the x1.4 ATK ward with the x5 Soul Bonus, and a run limit.
+        self.strike_panel = tk.Frame(self.body, bg=ui.CARD, highlightthickness=1, highlightbackground=ui.BORDER)
+        box = tk.Frame(self.strike_panel, bg=ui.CARD)
+        box.pack(fill="x", padx=24, pady=22)
+        tk.Label(box, text="Strike", bg=ui.CARD, fg=ui.TEXT, font=ui.font(15, "bold")).pack(anchor="w")
+        tk.Label(box, bg=ui.CARD, fg=ui.MUTED, font=ui.font(10), justify="left", wraplength=780,
+                 text="The bot opens Territory > Strike from any screen with the bottom menu, picks the ward that "
+                      "multiplies the ATK of ghoul allies by 1.4, sets the Soul Bonus to x5 and fights the Strong "
+                      "opponent, again and again. Each run uses 5 souls: when fewer are left it stops, and it "
+                      "never buys souls with Kaku gems.").pack(anchor="w", pady=(6, 18))
+        tk.Label(box, text="STOP AFTER", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
+        steps = tk.Frame(box, bg=ui.CARD)
+        steps.pack(anchor="w", pady=(6, 4))
+        ui.Stepper(steps, self.strike_runs, lo=0).pack(side="left")
+        tk.Label(steps, text="quests", bg=ui.CARD, fg=ui.TEXT, font=ui.font(10)).pack(side="left", padx=(8, 0))
+        tk.Label(box, text="0 = until the souls run out", bg=ui.CARD, fg=ui.MUTED,
+                 font=ui.font(9)).pack(anchor="w")
+        self.strike_runs.trace_add("write", lambda *a: self.update_summary())
 
     def _build_footer(self):
         foot = tk.Frame(self, bg=ui.BG)
@@ -628,10 +649,16 @@ class App(tk.Tk):
         except ValueError:
             return 0
 
+    def _strike_runs(self):
+        try:
+            return max(0, int(self.strike_runs.get()))
+        except ValueError:
+            return 0
+
     def update_summary(self):
         if not hasattr(self, "summary") or self._loading:
             return
-        if self.mode.get() == "story":
+        if self.mode.get() in ("story", "strike"):
             text = ""  # the line under the title says it
         else:
             text = ""  # wards: the queue panel beside the list shows it all
@@ -903,12 +930,14 @@ class App(tk.Tk):
         return done if answer else {}
 
     def _mode_changed(self):
-        if self.mode.get() == "story":
-            self.wards_panel.pack_forget()
-            self.story_panel.pack(fill="x", anchor="n")
-        else:
-            self.story_panel.pack_forget()
+        panels = {"wards": self.wards_panel, "story": self.story_panel, "strike": self.strike_panel}
+        for mode, panel in panels.items():
+            if mode != self.mode.get():
+                panel.pack_forget()
+        if self.mode.get() == "wards":
             self.wards_panel.pack(fill="both", expand=True)
+        else:
+            panels[self.mode.get()].pack(fill="x", anchor="n")
         self.update_summary()
 
     # ---------- settings ----------
@@ -918,8 +947,9 @@ class App(tk.Tk):
                 s = json.load(f)
         except Exception:
             s = {}
-        self.mode.set(s.get("mode", "wards"))
+        self.mode.set(s.get("mode") if s.get("mode") in ("wards", "story", "strike") else "wards")
         self.story_runs.set(str(s.get("story_runs", 0)))
+        self.strike_runs.set(str(s.get("strike_runs", 0)))
         self.book.set(s.get("story_book", "tg") if s.get("story_book") in BOOKS else "tg")
         diff = s.get("story_difficulty")
         self.story_diff.set(diff if diff in ("normal", "hard", "hell") else "normal")
@@ -940,6 +970,7 @@ class App(tk.Tk):
         data = {
             "mode": self.mode.get(), "story_runs": self._story_runs(),
             "story_book": self.book.get(), "story_difficulty": self.story_diff.get(),
+            "strike_runs": self._strike_runs(),
             "shutdown": self.shutdown.get(), "delay": self._delay(),
             "order": self.order, "seen_version": self.seen_version,
             "activity_folded": self.log_folded.get(),
@@ -969,6 +1000,11 @@ class App(tk.Tk):
         if self.mode.get() == "story":
             cmd += ["--book", self.book.get(), "--story-difficulty", self.story_diff.get()]
             self.total = self._story_runs()
+            if self.total:
+                cmd += ["--runs", str(self.total)]
+        elif self.mode.get() == "strike":
+            cmd += ["--mode", "strike"]
+            self.total = self._strike_runs()
             if self.total:
                 cmd += ["--runs", str(self.total)]
         else:
@@ -1145,6 +1181,8 @@ class App(tk.Tk):
         state, text = {
             "runs": ("finished", "Finished: every quest in the queue is done"),
             "story_done": ("finished", "Finished: the story is caught up"),
+            "no_souls": ("finished", "Finished: fewer than 5 souls left"),
+            "no_strike_ward": ("error", "Stopped: no Strike ward gives x1.4 ATK"),
             "stuck": ("error", "Stopped: stuck on a screen it does not know"),
             "error": ("error", "Stopped: the emulator stopped answering"),
             "stop_rule": ("error", "Stopped: a stop rule was hit"),
@@ -1201,6 +1239,8 @@ class App(tk.Tk):
             self._ward_progress(int(nxt.group(1)), 0)
         elif msg.startswith("Playing "):
             self.now_lbl.configure(text=msg)
+        elif msg.startswith("Strike: "):
+            self.now_lbl.configure(text="Strike  ·  x1.4 ATK ward  ·  Soul Bonus x5")
         elif msg.startswith("Quests cleared this session:"):
             self._set_count(self.count_base + int(msg.split(":")[1]))
         elif msg.startswith("Paused"):
@@ -1292,9 +1332,9 @@ class App(tk.Tk):
             return "cmd"
         if re.search(r"failed|Stopping|Stuck|unexpectedly|not in the Incident|will not select|Traceback|Error", msg):
             return "err"
-        if re.search(r"cleared|runs done|Run \d+(/\d+)? done|finished all|is done|caught up", msg):
+        if re.search(r"cleared|runs done|[Rr]un \d+(/\d+)? done|finished all|is done|caught up", msg):
             return "ok"
-        if re.search(r"Ward #|Next:|Ward queue|^Playing |^Story:|open_ward|leave_ward", msg):
+        if re.search(r"Ward #|Next:|Ward queue|^Playing |^Story:|^Strike:|open_ward|leave_ward", msg):
             return "ward"
         if re.search(r"\(score [\d.]+\)", msg):
             return "act"

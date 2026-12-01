@@ -1,0 +1,22 @@
+{
+  "description": "Strike: opens the Strike ward whose bonus multiplies the ATK of ghoul allies by 1.4, sets the Soul Bonus to x5, presses Rematch and Commence Strike and fights the Strong opponent, again and again. Stops when fewer than 5 souls are left; it never buys souls. From another tab it taps Territory, then Strike.",
+  "rules": [
+    { "name": "strike_ward", "template": "strike_soul_bonus",
+      "region": [100, 1380, 980, 1520],
+      "action": "strike_ward", "cooldown": 4, "starts_stage": true },
+
+    { "name": "commence_strike", "template": "commence_strike",
+      "cooldown": 4, "starts_quest": true },
+
+    { "name": "strike_opponent_strong", "template": "strike_opponent_title",
+      "region": [0, 480, 560, 590], "tap_at": [540, 1380], "cooldown": 4 },
+
+    { "name": "strike_list", "template": "strike_title",
+      "region": [360, 180, 720, 280], "threshold": 0.95,
+      "action": "strike_list", "cooldown": 5 },
+
+    { "name": "territory_strike", "template": "nav_strike", "cooldown": 5 },
+
+    { "name": "go_to_territory", "template": "nav_territory", "threshold": 0.75, "cooldown": 5 }
+  ]
+}
