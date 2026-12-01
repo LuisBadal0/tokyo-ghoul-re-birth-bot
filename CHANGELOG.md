@@ -10,13 +10,16 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-01
+
 ### Added
 
 - **Strike** mode: the bot opens Territory → Strike, picks the ward that
   multiplies the ATK of ghoul allies by 1.4, sets the Soul Bonus to x5 and
-  fights the Strong opponent, again and again. It stops when fewer than 5 souls
-  are left and never buys souls with Kaku gems. Choose **Strike** at the top of
-  the app, and how many quests to play (0 = until the souls run out).
+  fights the Strong opponent, again and again, closing the Rc Cradle reward
+  pop-ups on the way. It stops when fewer than 5 souls are left. Choose
+  **Strike** at the top of the app, and how many quests to play (0 = until the
+  souls run out).
 - Strike can buy souls when they run out: turn on **Buy 5 souls for 1 Kaku
   Gem** and set **at most N times** (0 = no limit). It only buys at that
   price; if the game asks for more, it says no and stops. With the switch off,
