@@ -48,7 +48,25 @@ class WardOrderTests(unittest.TestCase):
                 json.dump(shipped, f)
             with mock.patch.object(paths, "WARD_INFO", path):
                 order = wards.by_colour({int(n): {"name": "renamed"} for n in shipped})
-        self.assertEqual(order, [7, 9, 1, 20, 17, 3, 4, 13, 14, 23, 2, 11, 22])
+        # Colour wards, then Gold (#22), Common Front (#2) and Growth (#11) in that order.
+        self.assertEqual(order, [7, 9, 1, 20, 17, 3, 4, 13, 14, 23, 22, 2, 11])
+
+    def test_event_and_other_wards_come_after_gold_common_front_and_growth(self):
+        shipped = {
+            "1": {"name": "One Who Devours: Toka"}, "5": {"name": "Red Quinque Ward"},
+            "6": {"name": "Growth Ward"}, "8": {"name": "Common Front"},
+            "12": {"name": "Event Ward"}, "16": {"name": "Gold Ward"},
+            "30": {"name": "Purple Kagune Ward"}, "40": {"name": "Some New Ward"},
+            "50": {"name": "One Who Devours: Kaneki"},
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "wards.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(shipped, f)
+            with mock.patch.object(paths, "WARD_INFO", path):
+                order = wards.by_colour({int(n) for n in shipped})
+        # Colour wards; Gold, Common Front, Growth; then everything else by number.
+        self.assertEqual(order, [5, 30, 16, 8, 6, 1, 12, 40, 50])
 
     def test_the_shipped_wards_are_all_listed_once(self):
         shipped = wards._read(paths.WARD_INFO)

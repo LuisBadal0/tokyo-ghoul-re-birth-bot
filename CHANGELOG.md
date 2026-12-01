@@ -26,6 +26,12 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   ward list. A ward that comes back is added again by the next scan.
 - What is updated is saved next to the app and kept across updates.
 
+### Changed
+
+- The ward list shows Gold Ward, Common Front and Growth Ward, in that order,
+  right after the colour wards, and event wards and other new kinds after
+  them.
+
 ### Fixed
 
 - Ward #5 is recognised: **Update wards** adds it (it is the last row of the
