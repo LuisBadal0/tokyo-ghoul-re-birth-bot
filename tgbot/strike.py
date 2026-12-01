@@ -21,7 +21,7 @@ Close rules, so in every mode a soul offer is only accepted from here.
 import cv2
 
 from .common import Finished, log
-from .vision import find
+from .vision import find, save_unknown
 
 BACK_BUTTON = (60, 1840)
 
@@ -38,6 +38,11 @@ FLAME_Y = 1520
 SOUL_RIGHT = (858, 1516)  # the > arrow: one more flame
 SOUL_COUNT_REGION = [480, 1320, 640, 1400]  # "x5" next to the soul icon
 REMATCH = (546, 1640)
+# A popup over the ward's screen (or one still fading in) dims it: the soul
+# panel reads brightness about 90 normally and under 20 behind a popup.
+PANEL_REGION = (1330, 1460, 140, 940)  # y1, y2, x1, x2
+DIMMED_BELOW = 60
+MAX_WAITS = 60  # screenshots (about a minute) before a popup counts as one the bot does not know
 
 # The soul offer: "Recover Souls?" (Close / Yes), then "Confirm Soul Recovery"
 # (No / Yes) with the price.
@@ -65,6 +70,12 @@ def costs_one_gem(screen, template, threshold=0.95):
     return find(screen, template, threshold, COST_REGION) is not None
 
 
+def dimmed(screen):
+    """True when a popup covers the ward's screen."""
+    y1, y2, x1, x2 = PANEL_REGION
+    return cv2.cvtColor(screen[y1:y2, x1:x2], cv2.COLOR_BGR2HSV)[:, :, 2].mean() < DIMMED_BELOW
+
+
 def has_five_souls(screen, template, threshold=0.95):
     """True when the soul count reads x5. Any other count (x0 scores about
     0.78) is treated as too few, so the bot stops rather than risk the
@@ -88,6 +99,7 @@ class Strike:
         self.refills = 0      # souls bought this session
         self.buying = False   # Rematch was pressed to open the soul offer
         self.finish = None    # stop once back on the ward screen
+        self.waits = 0        # screenshots in a row with a popup over the ward's screen
         # Only a ward opened from the list is known to be the x1.4 one; a ward
         # screen that was open when the bot started is left for the list.
         self.entered = False
@@ -114,6 +126,17 @@ class Strike:
     def strike_ward(self, screen):
         if self.finish:
             raise self.finish
+        if dimmed(screen):
+            # Wait for the popup's own rule; reading the dimmed panel would
+            # see too few souls. A soul offer the bot opened stays open.
+            self.waits += 1
+            if self.waits > MAX_WAITS:
+                save_unknown(screen)
+                log("A popup the bot does not know covers the Strike ward's screen. "
+                    "The screen is saved in unknown/. Stopping.")
+                raise Finished("stuck")
+            return {"tap": False, "label": "wait_for_popup", "name": "wait_for_popup"}
+        self.waits = 0
         self.buying = False
         if not self.entered:
             label = "back_to_strike_list"

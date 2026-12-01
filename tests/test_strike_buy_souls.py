@@ -139,6 +139,20 @@ class BuyingTests(unittest.TestCase):
         self.assertTrue(near(taps[4], strike.REMATCH))       # plays with the 5 souls bought
         self.assertEqual(len(taps), 5)                      # and stops at the limit
 
+    def test_after_buying_it_waits_for_the_popup_then_plays_the_souls_bought(self):
+        # Live, "Soul Recovery Complete" fades in over the ward: for a moment
+        # the dimmed soul panel shows with no Close button yet. That frame
+        # used to read as "fewer than 5 souls" and stop the run unplayed.
+        fading_in = screen_with("strike_souls_5_dimmed.png", 1300)
+        screens = [ward(0), popup("recover_souls"), popup("confirm_soul_recovery"), fading_in,
+                   popup("soul_recovery_complete"), ward(5), ward(0)]
+        reason, taps, player = play(screens, buy=True, max_refills=1)
+        self.assertEqual(spent(taps), 1)
+        rematches = [t for t in taps if near(t, strike.REMATCH)]
+        self.assertEqual(len(rematches), 2)   # one to open the offer, one to play
+        self.assertTrue(near(taps[-1], strike.REMATCH))
+        self.assertEqual(reason, "no_souls")  # then out of souls at the limit
+
     def test_no_limit_keeps_buying(self):
         cycle = [ward(0), popup("recover_souls"), popup("confirm_soul_recovery"), popup("soul_recovery_complete")]
         # After three refills, make the fourth offer read another price, so the run ends.
