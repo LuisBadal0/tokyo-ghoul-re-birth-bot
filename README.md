@@ -86,7 +86,7 @@ Double-click **`TokyoGhoulBot.exe`** (or run `python app.py` from the source).
    **Start** with the same wards in the same order asks whether to continue
    from there or start over. Finishing the whole queue clears it.
 
-Click a ward's name to rename it; names are saved. Turn on **Shut down the PC
+Click a ward's name to rename it; names are saved. When the game changes a ward, **Update a ward** captures it (see below). Turn on **Shut down the PC
 when it stops** to turn the PC off when the bot stops by itself or
 because of an error (not when you stop it).
 
@@ -210,20 +210,29 @@ When the app marks a ward **CHANGED**, first look at the screen saved in
 `unknown/`. An event (such as "One Who Devours") often uses a ward's banner
 for a few hours; the bot skips the ward meanwhile and plays it again once the
 event ends, so nothing needs changing. When the ward really changed, or a new
-ward number appears, run from the source folder with BlueStacks open:
+ward number appears, press **Update a ward** (above the ward list, or in the
+warning bar) with BlueStacks open and the bot stopped:
 
-1. Open the ward's screen (the one with **Confirm**), then
-   `python -m tgbot.capture_ward 24 --name "Red Quinque Ward" --reward "weapon mods"`.
-   It saves the "Ward #24" header and the banner, and adds or renames the ward
-   in `wards.json`. For a ward that only changed, give its number and new name.
+1. In the game, open the ward's screen (the one with **Confirm**). Type the
+   ward's number and what it is now ("Red Quinque Ward"), and press
+   **Capture**. It saves the "Ward #24" header and the banner from the
+   emulator, and the card shows the new name and banner.
 2. For a new ward number only: open **Territory > Incident**, scroll so the
    new ward's row shows next to at least one ward the bot already knows, and
-   run `python -m tgbot.capture_ward 24` again. It saves the "#24" label.
+   press **Capture** again. It saves the "#24" label.
 
 It cuts the pictures where the bot reads them, so they always fit. It refuses
-another ward's screen, a banner that is another ward's (an event: `--force`
-saves it anyway), and a name the banner does not match. `--screen shot.png`
-reads a saved screenshot instead of the emulator. Then rebuild the exe.
+another ward's screen, a banner that is another ward's (an event), and a name
+the banner does not match; **Save even if the banner looks wrong** keeps it
+anyway. What you capture goes in `data/wards` next to the exe, is kept across
+updates and wins over the pictures the app ships.
+
+From the source folder the same is a command, which writes to the project's
+`data/wards` (to commit, then rebuild the exe):
+`python -m tgbot.capture_ward 24 --name "Red Quinque Ward" --reward "weapon mods"`
+on the ward's screen, then `python -m tgbot.capture_ward 24` on the Incident
+list. `--force` saves a banner that looks wrong; `--screen shot.png` reads a
+saved screenshot instead of the emulator.
 
 ### Teaching it a new button
 

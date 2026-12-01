@@ -9,6 +9,8 @@ are told apart.
 
 data/wards/wards.json holds what each ward is ("Purple Kagune Ward", ...);
 the app lists only the wards in it, grouped by the colour in that name.
+Wards you captured from the game (tgbot/capture_ward.py, "Update a ward" in
+the app) are added to it, and their pictures win over the shipped ones.
 
 The game can change what a ward is. Before playing a queued ward, the bot
 reads its banner once (tgbot/banner.py); if the ward is no longer what its
@@ -45,12 +47,30 @@ def _read(path):
         return {}
 
 
-def load_info():
-    """{ward number: {"name": ..., "reward": ...}}: the wards shipped with the
-    app, with the names you gave them. Only shipped wards are listed, so an
-    update can add or remove wards without your file getting in the way."""
+def game_info():
+    """{ward number: {"name": ..., "reward": ...}}: what each ward is in the
+    game. The shipped wards, with the ones you captured from the game added
+    or put in their place."""
     info = _read(paths.WARD_INFO)
-    if os.path.normcase(paths.USER_WARD_INFO) != os.path.normcase(paths.WARD_INFO):
+    if not paths.same(paths.USER_WARD_CAPTURED, paths.WARD_INFO):
+        for n, captured in _read(paths.USER_WARD_CAPTURED).items():
+            if isinstance(captured, dict) and captured.get("name"):
+                info[n] = dict(info.get(n, {}), **captured)
+    return info
+
+
+def load_pictures():
+    """(labels, headers) {ward number: image}: yours over the shipped ones."""
+    return (load_numbered(paths.WARD_LABELS, paths.USER_WARD_LABELS),
+            load_numbered(paths.WARD_HEADERS, paths.USER_WARD_HEADERS))
+
+
+def load_info():
+    """{ward number: {"name": ..., "reward": ...}}: the wards in the game
+    (game_info), with the names you gave them. Only those wards are listed, so
+    an update can add or remove wards without your file getting in the way."""
+    info = game_info()
+    if not paths.same(paths.USER_WARD_INFO, paths.WARD_INFO):
         for n, mine in _read(paths.USER_WARD_INFO).items():
             if n in info and isinstance(mine, dict) and mine.get("name"):
                 info[n] = dict(info[n], name=mine["name"])
@@ -64,9 +84,9 @@ KINDS = ("kagune", "quinque")
 def by_colour(numbers):
     """Ward numbers in the order the app lists them: by colour (red, yellow,
     green, blue, purple), Kagune before Quinque, then the wards without a
-    colour (Growth, Gold, Common Front) by number. It reads the shipped names,
+    colour (Growth, Gold, Common Front) by number. It reads the game names,
     so renaming a ward in the app does not move it."""
-    shipped = _read(paths.WARD_INFO)
+    shipped = game_info()
 
     def key(n):
         info = shipped.get(n)
@@ -173,8 +193,7 @@ class Wards:
 
     def __init__(self, templates, queue_items, difficulty):
         self.details_tpl = templates.get("incident_details")
-        self.labels = load_numbered(paths.WARD_LABELS)
-        self.headers = load_numbered(paths.WARD_HEADERS)
+        self.labels, self.headers = load_pictures()
         self.queue = parse_queue(queue_items, difficulty)
         self.difficulty = difficulty
         self.index = 0
@@ -182,8 +201,8 @@ class Wards:
         self.select_tries = 0
         self.skipped = []  # wards left out: no active incident
         self.names = {n: v.get("name", "") for n, v in load_info().items()}
-        # What each ward should be: the shipped names, not the ones you gave them.
-        self.shipped = {n: v.get("name", "") for n, v in _read(paths.WARD_INFO).items() if isinstance(v, dict)}
+        # What each ward should be: the game names, not the ones you gave them.
+        self.shipped = {n: v.get("name", "") for n, v in game_info().items() if isinstance(v, dict)}
         self.titles = banner.load_titles()
         self.checked = set()  # wards whose banner was read this session
         self.changed = []     # wards left out: the game changed them

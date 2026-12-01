@@ -17,6 +17,7 @@ import webbrowser
 from tkinter import messagebox, ttk
 
 from . import __version__, paths, release_notes, ui, updater, wards
+from .banner import banner_path
 from .common import NO_WINDOW, cancel_shutdown, run_hidden, shutdown_pc
 from .notify import notify_stop
 from .story import BOOKS
@@ -97,6 +98,176 @@ class WhatsNew(tk.Toplevel):
         self.on_close()
 
 
+class UpdateWard(tk.Toplevel):
+    """"Update a ward": capture a new or changed ward from the game. The
+    capture runs as a child process (`--capture-ward`, tgbot/capture_ward.py),
+    like the bot, and saves to your data/wards folder; the cards then show it."""
+
+    STEPS = ("1.  In the game, open the ward's screen (the one with Confirm) and press Capture.\n"
+             "2.  A new ward number only: open Territory > Incident, scroll until its row shows next to "
+             "a ward the bot knows, and press Capture again.")
+    EVENT_NOTE = ("An event such as “One Who Devours” can borrow a ward's banner for a few hours. "
+                  "The bot skips the ward meanwhile and plays it again afterwards, so nothing needs updating.")
+
+    def __init__(self, app, ward=None):
+        super().__init__(app, bg=ui.BG)
+        self.withdraw()
+        self.title("Update a ward")
+        self.transient(app)
+        self.resizable(False, False)
+        self.app = app
+        self.busy = False
+        self.results = queue.Queue()
+
+        box = tk.Frame(self, bg=ui.BG)
+        box.pack(fill="both", expand=True, padx=24, pady=(20, 18))
+        tk.Label(box, text="Update a ward", bg=ui.BG, fg=ui.TEXT,
+                 font=("Bahnschrift SemiBold", 17)).pack(anchor="w")
+        tk.Label(box, text=self.STEPS, bg=ui.BG, fg=ui.TEXT, font=ui.font(10), justify="left",
+                 wraplength=540).pack(anchor="w", pady=(10, 6))
+        tk.Label(box, text=self.EVENT_NOTE, bg=ui.BG, fg=ui.MUTED, font=ui.font(9), justify="left",
+                 wraplength=540).pack(anchor="w", pady=(0, 14))
+
+        form = tk.Frame(box, bg=ui.BG)
+        form.pack(anchor="w", fill="x")
+        self.number = tk.StringVar(value=str(ward) if ward else "")
+        self.name = tk.StringVar()
+        self.reward = tk.StringVar()
+        self.force = tk.BooleanVar(value=False)
+        self.entries = {}
+        for row, (label, var, width, hint) in enumerate((
+                ("WARD #", self.number, 6, "its number in the game, e.g. 24"),
+                ("NAME", self.name, 26, "what it is now, e.g. Red Quinque Ward"),
+                ("REWARD", self.reward, 26, "e.g. weapon mods"))):
+            tk.Label(form, text=label, bg=ui.BG, fg=ui.FAINT, font=ui.font(8, "bold")).grid(
+                row=row, column=0, sticky="w", padx=(0, 14), pady=4)
+            entry = tk.Entry(form, textvariable=var, width=width, font=ui.font(11), bg=ui.INPUT, fg=ui.TEXT,
+                             insertbackground=ui.TEXT, relief="flat", highlightthickness=1,
+                             highlightbackground=ui.BORDER, highlightcolor=ui.ACCENT)
+            entry.grid(row=row, column=1, sticky="w", ipady=3, pady=4)
+            tk.Label(form, text=hint, bg=ui.BG, fg=ui.FAINT, font=ui.font(9)).grid(
+                row=row, column=2, sticky="w", padx=(12, 0))
+            self.entries[label] = entry
+        ui.Toggle(box, "Save even if the banner looks wrong (an event, or a name it does not match)",
+                  self.force, bg=ui.BG).pack(anchor="w", pady=(12, 0))
+
+        self.result = tk.Label(box, text="", bg=ui.BG, fg=ui.MUTED, font=ui.font(10), justify="left",
+                               wraplength=540, anchor="w")
+        self.result.pack(anchor="w", fill="x", pady=(14, 0))
+
+        footer = tk.Frame(self, bg=ui.BG)
+        footer.pack(side="bottom", fill="x", padx=24, pady=(0, 20))
+        self.capture_btn = ui.Button(footer, "Capture", self.capture)
+        self.capture_btn.pack(side="right")
+        self.close_btn = ui.Button(footer, "Close", self.close, kind="ghost")
+        self.close_btn.pack(side="right", padx=(0, 10))
+
+        self.number.trace_add("write", lambda *a: self._fill())
+        self._fill()
+        self.protocol("WM_DELETE_WINDOW", self.close)
+        self.bind("<Escape>", lambda e: self.close())
+        self.bind("<Return>", lambda e: self.capture())
+        self.update_idletasks()
+        w, h = self.winfo_reqwidth(), self.winfo_reqheight()
+        x = app.winfo_rootx() + max(0, (app.winfo_width() - w) // 2)
+        y = app.winfo_rooty() + max(0, (app.winfo_height() - h) // 3)
+        self.geometry(f"+{x}+{y}")
+        ui.dark_title_bar(self)
+        self.deiconify()
+        self.grab_set()
+        self.entries["NAME" if ward else "WARD #"].focus_set()
+
+    def ward(self):
+        text = self.number.get().strip().lstrip("#")
+        return int(text) if text.isdigit() and int(text) > 0 else None
+
+    def _fill(self):
+        """A known ward number fills in what the ward is now."""
+        known = wards.game_info().get(self.ward())
+        if known:
+            self.name.set(known.get("name", ""))
+            self.reward.set(known.get("reward", ""))
+
+    def show(self, text, colour=ui.MUTED):
+        self.result.configure(text=text, fg=colour)
+
+    def command(self):
+        """The capture's command line, or raises ValueError with what to fix."""
+        if self.app.running:
+            raise ValueError("Stop the bot first: the capture needs the game to itself.")
+        ward = self.ward()
+        if ward is None:
+            raise ValueError("Type the ward's number, e.g. 24.")
+        known = wards.game_info().get(ward) or {}
+        name, reward = self.name.get().strip(), self.reward.get().strip()
+        if not known and not name:
+            raise ValueError(f"Ward #{ward} is new: give it a name, e.g. Red Quinque Ward.")
+        cmd = self.app.program() + ["--capture-ward", str(ward)]
+        # Only what changed is saved as yours, so a later update can still
+        # correct the rest.
+        if name and name != known.get("name"):
+            cmd += ["--name", name]
+        if reward != known.get("reward", ""):
+            cmd += ["--reward", reward]
+        if self.force.get():
+            cmd.append("--force")
+        return cmd
+
+    def capture(self):
+        if self.busy:
+            return
+        try:
+            cmd = self.command()
+        except ValueError as e:
+            self.show(str(e), ui.AMBER)
+            return
+        self.busy = True
+        self.capture_btn.set_enabled(False)
+        self.close_btn.set_enabled(False)
+        self.show("Taking a screenshot of the game…")
+        threading.Thread(target=self._run, args=(cmd, self.ward()), daemon=True).start()
+        self.after(100, self._poll)
+
+    def _run(self, cmd, ward):
+        try:
+            # stderr too: a crash's last line says what went wrong.
+            done = subprocess.run(cmd, cwd=paths.ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                                  creationflags=NO_WINDOW, timeout=120)
+            self.results.put((ward, done.returncode, done.stdout or ""))
+        except (OSError, subprocess.SubprocessError) as e:
+            self.results.put((ward, None, f"Error: the capture could not run ({e})."))
+
+    def _poll(self):
+        try:
+            ward, code, output = self.results.get_nowait()
+        except queue.Empty:
+            self.after(100, self._poll)
+            return
+        self.finished(ward, code, output)
+
+    def finished(self, ward, code, output):
+        self.busy = False
+        self.capture_btn.set_enabled(True)
+        self.close_btn.set_enabled(True)
+        lines = [line.strip() for line in output.splitlines() if line.strip()]
+        if code == 0:
+            self.show("\n".join(lines) or "Saved.", ui.GREEN)
+            self.app.reload_wards(ward)
+            return
+        problems = [line[len("Error: "):] for line in lines if line.startswith("Error: ")]
+        if not problems:  # it crashed: its last line is the error
+            problems = [f"The capture stopped unexpectedly (exit code {code})."] + lines[-1:]
+        self.show("\n".join(problems), ui.AMBER)
+
+    def close(self):
+        if self.busy:
+            return  # its result still has to reach the cards
+        self.grab_release()
+        self.destroy()
+        self.app.update_ward_window = None
+
+
 class WardCard(tk.Frame):
     """One ward: order badge, banner, editable name, runs and difficulty.
     Clicking the card (not its inputs) adds it to or removes it from the queue."""
@@ -104,7 +275,7 @@ class WardCard(tk.Frame):
     def __init__(self, master, app, number, info):
         super().__init__(master, bg=ui.CARD, highlightthickness=1, highlightbackground=ui.BORDER)
         self.app, self.number = app, number
-        self.selected = self.hovered = False
+        self.selected = self.hovered = self.changed = False
         self.runs = tk.StringVar(value="10")
         self.diff = tk.StringVar(value="A")
         self.name = tk.StringVar(value=info.get("name", ""))
@@ -117,11 +288,8 @@ class WardCard(tk.Frame):
 
         self.badge = ui.Badge(body, ui.CARD)
         self.badge.grid(row=0, column=0, padx=(0, 12))
-        banner = tk.Label(body, bg=ui.CARD, cursor="hand2")
-        path = os.path.join(paths.WARD_BANNERS, f"{number}.png")
-        if os.path.exists(path):
-            self.image = tk.PhotoImage(file=path).subsample(3, 3)
-            banner.configure(image=self.image)
+        banner = self.banner = tk.Label(body, bg=ui.CARD, cursor="hand2")
+        self.set_banner()
         banner.grid(row=0, column=1, padx=(0, 16))
 
         text = tk.Frame(body, bg=ui.CARD, cursor="hand2")
@@ -141,9 +309,8 @@ class WardCard(tk.Frame):
         self.entry.bind("<FocusIn>", lambda e: self.entry.configure(bg=ui.INPUT))
         self.entry.bind("<FocusOut>", lambda e: (self._paint(), app.save_names()))
         self.entry.bind("<Return>", lambda e: self.focus_set())
-        reward = info.get("reward", "")
-        rew = tk.Label(text, text=f"Rewards: {reward}" if reward else " ", bg=ui.CARD, fg=ui.MUTED,
-                       font=ui.font(9), cursor="hand2")
+        rew = self.reward = tk.Label(text, bg=ui.CARD, fg=ui.MUTED, font=ui.font(9), cursor="hand2")
+        self._show_reward(info)
         rew.pack(anchor="w")
 
         runs_box = tk.Frame(body, bg=ui.CARD)
@@ -186,8 +353,25 @@ class WardCard(tk.Frame):
         self.badge.set(position)
         self._paint()
 
+    def set_banner(self):
+        """Show the ward's banner: the one captured from the game, else the shipped one."""
+        path = banner_path(self.number)
+        self.image = tk.PhotoImage(file=path).subsample(3, 3) if path else None
+        self.banner.configure(image=self.image or "")
+
+    def _show_reward(self, info):
+        reward = info.get("reward", "")
+        self.reward.configure(text=f"Rewards: {reward}" if reward else " ")
+
+    def set_info(self, info):
+        """The ward's name, reward and banner again, after it was updated."""
+        self.name.set(info.get("name", ""))
+        self._show_reward(info)
+        self.set_banner()
+
     def set_changed(self, changed):
         """Mark the ward as changed in the game (or clear the mark)."""
+        self.changed = changed
         if changed:
             self.changed_lbl.pack(side="left", padx=(8, 0))
         else:
@@ -304,6 +488,7 @@ class App(tk.Tk):
         self.run_pos = 0     # index of the ward being played
         self.count_base = 0  # runs of the queue done before this session
         self.seen_version = None  # the last version whose "What's new" was shown
+        self.update_ward_window = None  # the "Update a ward" window, while open
 
         self._build_header()
         self._build_log()
@@ -379,6 +564,8 @@ class App(tk.Tk):
                  fg=ui.AMBER, font=ui.font(10, "bold"), anchor="w").pack(side="left", padx=12, pady=8)
         tk.Label(self.changed_bar, text="Wards marked CHANGED are skipped. Their screens are saved in unknown/.",
                  bg=ui.PANEL, fg=ui.MUTED, font=ui.font(9), anchor="w").pack(side="left", pady=8)
+        ui.Button(self.changed_bar, "Update a ward", self.open_update_ward, kind="ghost", size=9, padx=10,
+                  pady=3).pack(side="right", padx=10)
         self._mode_bar = bar
         self.mode_switch = ui.Segmented(bar, [("wards", "Territory wards"), ("story", "Story"),
                                               ("strike", "Strike")], self.mode,
@@ -395,9 +582,11 @@ class App(tk.Tk):
         self.wards_panel = tk.Frame(self.body, bg=ui.BG)
         head = tk.Frame(self.wards_panel, bg=ui.BG)
         head.pack(fill="x", pady=(0, 8))
-        tk.Label(head, text="Click wards to queue them (red number = play order).",
-                 bg=ui.BG, fg=ui.MUTED, font=ui.font(9)).pack(side="left")
-        ui.Button(head, "Clear queue", self._clear, kind="subtle", size=9, padx=10, pady=3).pack(side="right")
+        tk.Label(head, text="Click wards to queue them.", bg=ui.BG, fg=ui.MUTED, font=ui.font(9)).pack(side="left")
+        ui.Button(head, "Update a ward", self.open_update_ward, kind="subtle", size=9, padx=10,
+                  pady=3).pack(side="right")
+        ui.Button(head, "Clear queue", self._clear, kind="subtle", size=9, padx=10, pady=3).pack(side="right",
+                                                                                                 padx=(0, 6))
         # Runs for every ward at once.
         self.all_runs = tk.StringVar(value="10")
         ui.Button(head, "Set all", self._set_all_runs, kind="subtle", size=9, padx=10,
@@ -433,12 +622,7 @@ class App(tk.Tk):
         # the visible ones are redrawn when the window is restored or resized.
         for n in wards.by_colour(self.info):
             self.cards[n] = WardCard(self.canvas, self, n, self.info[n])
-        self.update_idletasks()  # card heights
-        y = 0
-        for card in self.cards.values():
-            self._card_items.append(self.canvas.create_window((0, y), window=card, anchor="nw"))
-            y += card.winfo_reqheight() + 8
-        self.canvas.configure(scrollregion=(0, 0, 1, y))
+        self._layout_cards()
 
         # Story: which book, which difficulty, and a run limit.
         self.story_panel = tk.Frame(self.body, bg=ui.CARD, highlightthickness=1, highlightbackground=ui.BORDER)
@@ -600,6 +784,53 @@ class App(tk.Tk):
             self._fit_cards()
         else:
             self._cards_job = self.after(120, self._fit_cards)
+
+    def _layout_cards(self):
+        """Put the cards on the canvas, one under the other, in self.cards' order."""
+        for item in self._card_items:
+            self.canvas.delete(item)
+        self._card_items = []
+        self.update_idletasks()  # card heights
+        y = 0
+        for card in self.cards.values():
+            item = self.canvas.create_window((0, y), window=card, anchor="nw")
+            if self._cards_width:
+                self.canvas.itemconfigure(item, width=self._cards_width)
+            self._card_items.append(item)
+            y += card.winfo_reqheight() + 8
+        self.canvas.configure(scrollregion=(0, 0, 1, y))
+
+    # ---------- updating a ward ----------
+    def open_update_ward(self):
+        """The "Update a ward" window, for the first ward marked CHANGED if any."""
+        if self.update_ward_window is not None:
+            self.update_ward_window.lift()
+            return
+        self.save_names()  # a name being typed must not be lost when the cards refresh
+        changed = next((n for n, card in self.cards.items() if card.changed), None)
+        self.update_ward_window = UpdateWard(self, changed)
+
+    def reload_wards(self, ward):
+        """After `ward` was captured: its card shows what it is now (a new
+        ward gets a card) and it is no longer marked CHANGED."""
+        self.info = wards.load_info()
+        for n, info in self.info.items():
+            if n in self.cards:
+                self.cards[n].set_info(info)
+            else:
+                self.cards[n] = WardCard(self.canvas, self, n, info)
+        self.cards = {n: self.cards[n] for n in wards.by_colour(self.cards)}
+        if ward in self.cards:
+            self.cards[ward].set_changed(False)
+        if not any(card.changed for card in self.cards.values()):
+            self.changed_bar.pack_forget()
+        self._layout_cards()
+        self._refresh_order()
+
+    def program(self):
+        """This program: the .exe itself, or python app.py."""
+        launcher = [] if FROZEN else [os.path.join(paths.ROOT, "app.py")]
+        return [sys.executable] + launcher
 
     def _fit_cards(self):
         self._cards_job = None
@@ -1021,8 +1252,7 @@ class App(tk.Tk):
         """The bot's command line. done: {ward: runs already done} to continue
         a ward queue; those runs are left out."""
         # The same program runs the bot when given --bot: the .exe itself, or app.py.
-        launcher = [] if FROZEN else [os.path.join(paths.ROOT, "app.py")]
-        cmd = [sys.executable] + launcher + ["--bot", "--control"]
+        cmd = self.program() + ["--bot", "--control"]
         self.run_queue, self.run_pos, self.count_base = [], 0, 0
         if self.mode.get() == "story":
             cmd += ["--book", self.book.get(), "--story-difficulty", self.story_diff.get()]
@@ -1476,35 +1706,43 @@ class App(tk.Tk):
         self.destroy()
 
 
-def run_bot(argv):
-    """Bot mode of the .exe: output goes back to the app through the pipe,
-    and Pause / Resume come in through stdin. In the windowed .exe Python
-    starts without these streams, so they are rebuilt from the handles the
-    app passed. Nothing here may stop the bot from starting."""
+def _from_handle(number, mode, flags):
+    """A standard stream rebuilt from the handle the app passed (the windowed
+    .exe starts without them), or None."""
     import ctypes
     import msvcrt
 
-    def from_handle(number, mode, flags):
-        get = ctypes.windll.kernel32.GetStdHandle
-        get.restype = ctypes.c_void_p
-        handle = get(number)
-        if not handle or handle == ctypes.c_void_p(-1).value:
-            return None
-        try:
-            return open(msvcrt.open_osfhandle(handle, flags), mode, encoding="utf-8",
-                        **({"buffering": 1} if mode == "w" else {}))
-        except OSError:
-            return None
+    get = ctypes.windll.kernel32.GetStdHandle
+    get.restype = ctypes.c_void_p
+    handle = get(number)
+    if not handle or handle == ctypes.c_void_p(-1).value:
+        return None
+    try:
+        return open(msvcrt.open_osfhandle(handle, flags), mode, encoding="utf-8",
+                    **({"buffering": 1} if mode == "w" else {}))
+    except OSError:
+        return None
 
+
+def _output_to_app():
+    """Send this child process's output back to the app through the pipe."""
     if sys.stdout is None:
-        sys.stdout = sys.stderr = from_handle(-11, "w", 0)
+        sys.stdout = sys.stderr = _from_handle(-11, "w", 0)
     else:
         try:
             sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
         except (AttributeError, ValueError):
             pass
+
+
+def run_bot(argv):
+    """Bot mode of the .exe: output goes back to the app through the pipe,
+    and Pause / Resume come in through stdin. In the windowed .exe Python
+    starts without these streams, so they are rebuilt from the handles the
+    app passed. Nothing here may stop the bot from starting."""
+    _output_to_app()
     if sys.stdin is None:
-        sys.stdin = from_handle(-10, "r", os.O_RDONLY)
+        sys.stdin = _from_handle(-10, "r", os.O_RDONLY)
         if sys.stdin is None and "--control" in argv:
             print("Pause/Resume is not available in this window; F8 still works.", flush=True)
     from . import bot
@@ -1514,6 +1752,10 @@ def run_bot(argv):
 def main(argv):
     if argv and argv[0] == "--bot":
         run_bot(argv[1:])
+    elif argv and argv[0] == "--capture-ward":
+        _output_to_app()
+        from . import capture_ward
+        capture_ward.main(argv[1:])
     elif argv and argv[0] == "--self-test":
         from . import selftest
         selftest.main(argv[1] if len(argv) > 1 else "self-test.json")
