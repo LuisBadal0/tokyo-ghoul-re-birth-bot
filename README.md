@@ -204,6 +204,27 @@ Game updates can move wards to other numbers. The app lists the wards in
 `data/wards/wards.json`; a new ward also needs its pictures in
 `data/wards/labels`, `headers` and `banners`.
 
+### Adding or updating a ward
+
+When the app marks a ward **CHANGED**, first look at the screen saved in
+`unknown/`. An event (such as "One Who Devours") often uses a ward's banner
+for a few hours; the bot skips the ward meanwhile and plays it again once the
+event ends, so nothing needs changing. When the ward really changed, or a new
+ward number appears, run from the source folder with BlueStacks open:
+
+1. Open the ward's screen (the one with **Confirm**), then
+   `python -m tgbot.capture_ward 24 --name "Red Quinque Ward" --reward "weapon mods"`.
+   It saves the "Ward #24" header and the banner, and adds or renames the ward
+   in `wards.json`. For a ward that only changed, give its number and new name.
+2. For a new ward number only: open **Territory > Incident**, scroll so the
+   new ward's row shows next to at least one ward the bot already knows, and
+   run `python -m tgbot.capture_ward 24` again. It saves the "#24" label.
+
+It cuts the pictures where the bot reads them, so they always fit. It refuses
+another ward's screen, a banner that is another ward's (an event: `--force`
+saves it anyway), and a name the banner does not match. `--screen shot.png`
+reads a saved screenshot instead of the emulator. Then rebuild the exe.
+
 ### Teaching it a new button
 
 1. Get the game to the screen with the button.
@@ -264,6 +285,7 @@ tgbot/                the code
   wards.py              wards: queue, difficulty, Incident list
   banner.py             reads a ward's banner to notice a changed ward
   capture.py            saves a new template from the screen
+  capture_ward.py       saves a ward's header, banner, label and name
   notify.py             Windows notification when the bot stops
   updater.py            signed in-app updates
   selftest.py           offline checks of a built exe (--self-test)
