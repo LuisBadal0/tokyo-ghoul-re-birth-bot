@@ -8,6 +8,7 @@ template is on screen. Rules whose template image is missing are skipped.
     python bot.py --book re --story-difficulty hard   story: Tokyo Ghoul:re on Hard
     python bot.py --wards 14:30 2:50:B                ward 14 x30 on A, then ward 2 x50 on B
     python bot.py --mode ward                         repeat the open Territory ward on A
+    python bot.py --mode strike                       Strike: the x1.4 ATK ward, Soul Bonus x5, again and again
     python bot.py --runs 30 --shutdown                stop after 30 quests, then turn the PC off
     python bot.py --test                              show what it sees once, without tapping
 
@@ -30,6 +31,7 @@ from .common import Finished, log, shutdown_pc
 from .device import Device
 from .notify import notify_stop
 from .story import BOOKS, Story
+from .strike import Strike
 from .vision import check, load_templates, save_unknown
 from .wards import DIFFICULTY_X, Wards
 
@@ -152,6 +154,7 @@ def run(args):
     dev = Device(args.device, force_mouse=args.mouse)
     story = Story(templates, default_thr, args.book, args.story_difficulty)
     wards = Wards(templates, args.wards, args.difficulty)
+    strike = Strike(templates)
     if not args.test:
         setup_hotkeys()
         if args.control:
@@ -165,21 +168,18 @@ def run(args):
             print("The PC will shut down when the bot stops by itself or because of an error "
                   "(not when you press F10).")
         print("Running. F8 = pause/resume, F10 or Ctrl+C = quit.", flush=True)
-        if args.mode == "story":
-            story.announce()
-        else:
-            wards.announce()
+        {"story": story, "strike": strike}.get(args.mode, wards).announce()
 
     counts = {}
     state["started"] = True  # set-up went fine: errors from here on are mid-run
     try:
-        return _loop(args, cfg, dev, rules, templates, story, wards, counts)
+        return _loop(args, cfg, dev, rules, templates, story, wards, strike, counts)
     finally:
         if not args.test:
             print("Actions:", counts, flush=True)
 
 
-def _loop(args, cfg, dev, rules, templates, story, wards, counts):
+def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts):
     default_thr = cfg.get("threshold", 0.85)
     stuck_after = cfg.get("unknown_after_seconds", 45)
     give_up_after = cfg.get("give_up_after_minutes", 10) * 60
@@ -228,6 +228,8 @@ def _loop(args, cfg, dev, rules, templates, story, wards, counts):
                     print("  " + story.describe(screen, matched[0]))
                 elif action in ("ward_screen", "open_ward"):
                     print("  " + wards.describe(screen, action))
+                elif action in ("strike_list", "strike_ward"):
+                    print("  " + strike.describe(screen, action))
             return "test"
 
         if matched == "cooldown":
@@ -253,6 +255,8 @@ def _loop(args, cfg, dev, rules, templates, story, wards, counts):
                 "next_episode": lambda: story.next_episode(screen),
                 "ward_screen": lambda: wards.ward_screen(screen, cleared),
                 "open_ward": lambda: wards.open_ward(dev, cleared),
+                "strike_list": lambda: strike.strike_list(screen),
+                "strike_ward": lambda: strike.strike_ward(screen),
             }
             action = rule.get("action")
             if action in actions:
@@ -287,7 +291,7 @@ def _loop(args, cfg, dev, rules, templates, story, wards, counts):
                 quest_running = False
                 cleared += 1
                 log(f"Quests cleared this session: {cleared}")
-                (story if args.mode == "story" else wards).cleared(cleared, args.runs)
+                {"story": story, "strike": strike}.get(args.mode, wards).cleared(cleared, args.runs)
         elif time.time() - last_known > stuck_after:
             unknown_since = unknown_since or last_known
             if time.time() - unknown_since > give_up_after:
@@ -311,7 +315,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="bot.py", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--mode", default="story", choices=modes(),
-                   help="what to play: story (default) or ward")
+                   help="what to play: story (default), ward or strike")
     p.add_argument("--wards", nargs="+", metavar="WARD:RUNS[:DIFF]",
                    help="ward queue, e.g. --wards 14:30 2:50:B  (ward 14 thirty times, then ward 2 "
                         "fifty times on B); implies --mode ward")

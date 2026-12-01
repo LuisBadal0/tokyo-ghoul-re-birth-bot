@@ -10,6 +10,10 @@ Plays Tokyo Ghoul: re Birth in BlueStacks for you:
 - **Territory wards**: plays a list of wards, e.g. ward #14 thirty times,
   then ward #2 fifty times, choosing the difficulty for each and moving
   between wards through **Territory → Incident**.
+- **Strike**: opens the Strike ward whose bonus multiplies the ATK of ghoul
+  allies by 1.4, sets the **Soul Bonus** to x5 and fights the **Strong**
+  opponent, again and again until you have fewer than 5 souls. It never buys
+  souls with Kaku gems.
 
 It reads the screen with image matching and taps through ADB, so your mouse
 stays free.
@@ -58,7 +62,7 @@ until the next version; **Release page** opens the version on GitHub.
 Double-click **`TokyoGhoulBot.exe`** (or run `python app.py` from the source).
 
 1. Have the game open on any screen with the bottom menu (Territory, Story,
-   Team, ...). The bot taps **Story** or **Territory** itself.
+   Team, ...). The bot taps **Story** or **Territory** (and **Strike**) itself.
 2. In **Territory wards** the wards are grouped by colour (red, yellow,
    green, blue, purple; Kagune before Quinque), with Common Front, Growth and
    Gold at the end. Click the wards to queue them, in the order to
@@ -67,7 +71,8 @@ Double-click **`TokyoGhoulBot.exe`** (or run `python app.py` from the source).
    type the number in **All runs** above the list and press **Set all**;
    click C, B or A in **All difficulty** to set every ward's difficulty. Or switch to **Story** at the top and
    pick the book, Normal, Hard or Hell, and how many quests (0 = until the book is
-   caught up).
+   caught up). In **Strike**, set how many quests (0 = until fewer than 5
+   souls are left).
 3. Press **Start**. The **Queue** panel beside the ward list shows the wards
    in play order: finished ones ticked, the one being played highlighted with
    its runs left and a progress bar, then what comes next, and the runs done
@@ -94,6 +99,7 @@ python bot.py                            # story: the book and difficulty that a
 python bot.py --book re --story-difficulty hard   # story: Tokyo Ghoul:re on Hard
 python bot.py --wards 14:30 2:50:B       # ward 14 x30 on A, then ward 2 x50 on B
 python bot.py --mode ward                # repeat the ward whose screen is open, on A
+python bot.py --mode strike              # Strike: the x1.4 ATK ward, Soul Bonus x5, Strong opponent
 python bot.py --runs 30 --shutdown       # stop after 30 quests, then shut the PC down
 python bot.py --test                     # print what it sees, no taps
 python bot.py --help                     # every option
@@ -101,6 +107,7 @@ python bot.py --help                     # every option
 
 | Option | What it does |
 |---|---|
+| `--mode strike` | Strike: the x1.4 ATK ward with the x5 Soul Bonus, until the souls run out |
 | `--book tg` / `root-a` / `re` | story book: Tokyo Ghoul, Tokyo Ghoul √A, Tokyo Ghoul:re |
 | `--story-difficulty normal` / `hard` / `hell` | story difficulty (while one is locked, the bot plays the selected one) |
 | `--wards 14:30 2:50:B` | ward queue: `ward:runs` or `ward:runs:difficulty` |
@@ -115,6 +122,8 @@ python bot.py --help                     # every option
 
 - The ward queue or `--runs` is done.
 - Story: every episode of the chosen book is cleared on the chosen difficulty.
+- Strike: fewer than 5 souls are left for the x5 Soul Bonus (they refill over
+  time), or no Strike ward gives x1.4 ATK (for example, the event is over).
 - Stuck for 10 minutes on screens it does not know. Each unknown screen is
   saved in `unknown/` after 60 seconds, so a rule can be added for it. Time
   spent paused does not count.
@@ -164,6 +173,17 @@ mode's next quest). It acts on the first rule whose image is on screen.
   logs what it looks like now, saves the screen in `unknown/`, goes back
   without pressing **Confirm** and moves on to the next ward. The app marks
   the ward **CHANGED** and shows a warning at the top.
+- **Strike**: from another tab it taps **Territory**, then **Strike**. In the
+  Strike list it opens the **Details** of the row whose yellow line reads
+  "Multiplies the ATK of ghoul allies by 1.4". On the ward's screen it taps **>**
+  until all five Soul Bonus flames are lit, then checks the soul count reads
+  x5. The flames show the bonus chosen, not the souls you have, so with fewer
+  than 5 souls it stops there, before **Rematch**: the game's offer to buy
+  souls with Kaku gems never opens. Otherwise it presses **Rematch**, then
+  **Commence Strike**, and picks the **Strong** opponent. After the results
+  the game is back on the same ward's screen and it goes again. A ward screen
+  that was already open when the bot started is left for the list, since only
+  the list shows which ward has the x1.4 bonus.
 
 Known wards are #1, 2, 3, 4, 7, 9, 13, 14, 17, 18, 20, 22, 23 (plus #8, and
 the "One Who Devours" event wards #11 and #21, which are hidden in the app).
