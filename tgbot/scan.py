@@ -11,8 +11,9 @@ For each row of the Incident list it taps Details, and on the ward's screen:
   "#NN" label cut from the list row it came from;
 - goes back to the list for the next row.
 
-It leaves a ward alone when its banner is an event's (no ward title) or exactly
-another ward's, and when it cannot read the number: a digit no saved ward
+When the game reshuffles its wards, each shows a banner another ward had:
+the scan follows them. It leaves a ward alone when its banner is an event's
+(no ward title), and when it cannot read the number: a digit no saved ward
 shows yet (the first ward with a 5, say) is never guessed. Such wards are
 named in the summary. Every change is made only
 when two screenshots in a row agree. Wards with no active incident are not in
@@ -112,7 +113,7 @@ class Scan:
         if known:
             name = known.get("name", "")
             changed, seen = banner.check(picture, banner.saved_banner(number), name, self.titles)
-            now = changed_to(picture, number, self.titles) if changed else None
+            now = changed_to(picture, number, self.titles, swaps=True) if changed else None
             if changed and now is None:
                 log(f"Ward #{number} shows {seen}, not the {name}: an event's banner? Left as it is.")
                 self.left.append(f"#{number} ({seen})")
@@ -127,8 +128,11 @@ class Scan:
                 # Its "#NN" no longer matched the saved label: keep the one it shows now.
                 learn_label(number, opened["label"])
             return self._done(number)
-        now = changed_to(picture, number, self.titles)
-        if now is None or opened["label"] is None:
+        now = changed_to(picture, number, self.titles, swaps=True)
+        if opened["label"] is None and number not in self.labels:
+            log(f"Ward #{number} is new, but its \"#{number}\" in the list could not be cut: not added.")
+            return self._give_up(opened, f"#{number} (new, no label)", number)
+        if now is None:
             log(f"Ward #{number} is new, but its banner is not a ward's (an event?): not added.")
             self.left.append(f"#{number} (new, {banner.describe(banner.colour(picture), banner.kind(picture, self.titles))})")
             return self._give_up(opened, None, number)

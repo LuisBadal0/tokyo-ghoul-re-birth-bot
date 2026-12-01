@@ -261,13 +261,18 @@ def find_ward(dev, ward, details_tpl, labels, max_steps=12):
 
 # ---------- a ward the game changed ----------
 
-def changed_to(picture, ward, titles):
+def changed_to(picture, ward, titles, swaps=False):
     """What `ward` is now, from its banner ("Blue Quinque Ward"), or None when
-    the banner is not a normal ward's: an event's (no ward title), or exactly
-    another ward's saved banner (it could be either ward)."""
-    banners = load_numbered(paths.WARD_BANNERS, paths.USER_WARD_BANNERS)
-    if any(n != ward and banner.same_picture(picture, image) for n, image in banners.items()):
-        return None
+    the banner is not a normal ward's (an event's has no ward title).
+
+    When the game reshuffles its wards, each one shows a banner another ward
+    had. A scan reads every ward, so it follows them (swaps=True). During a
+    run only the queued ward is read, so a banner that is exactly another
+    ward's is left alone there: the scan sorts the wards out."""
+    if not swaps:
+        banners = load_numbered(paths.WARD_BANNERS, paths.USER_WARD_BANNERS)
+        if any(n != ward and banner.same_picture(picture, image) for n, image in banners.items()):
+            return None
     return banner.name_for(banner.colour(picture), banner.kind(picture, titles))
 
 

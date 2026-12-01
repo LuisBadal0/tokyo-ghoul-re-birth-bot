@@ -205,6 +205,29 @@ class ScanTests(ExeFolders):
         self.assertFalse(w.ward_changed(screens[y24], 24)[0])
         self.assertIn(24, wards.load_info())
 
+    def test_a_scan_follows_wards_the_game_reshuffled(self):
+        # The game moved the wards around: each shows what another ward was
+        # (#3 got #23's Yellow Quinque banner, #23 got #7's Green Kagune, ...),
+        # #8 (hidden, not in wards.json) became the Common Front, and #14
+        # carries the "One Who Devours" event banner.
+        list_screen = incident_screen([LABELS[3], LABELS[23], LABELS[8], LABELS[14]])
+        y3, y23, y8, y14 = self.rows(4)
+        screens = {
+            y3: ward_screen(HEADERS[3], banner.saved_banner(23)),
+            y23: ward_screen(HEADERS[23], banner.saved_banner(7)),
+            y8: ward_screen(HEADERS[8], banner.saved_banner(18)),
+            y14: ward_screen(HEADERS[14], banner.saved_banner(11)),
+        }
+        self.assertEqual(self.scan_through(list_screen, screens), "scan_done")
+        self.assertEqual(self.mine_json(), {"3": {"name": "Yellow Quinque Ward", "reward": "weapon mods"},
+                                            "8": {"name": "Common Front", "reward": ""},
+                                            "23": {"name": "Green Kagune Ward", "reward": "weapon mods"}})
+        np.testing.assert_array_equal(self.picture("banners", 3),  # #23's old banner, as shipped
+                                      load_numbered(os.path.join(SHIPPED_WARDS, "banners"))[23])
+        self.assertIn(8, wards.load_info())  # the app lists it now
+        summary = next(line for line in self.logged if line.startswith("Scan done: "))
+        self.assertIn("left as they are: #14 (a red banner)", summary)
+
     def test_a_new_ward_with_an_unknown_digit_is_left_and_not_opened_again(self):
         header = header_for("2?")
         list_screen = incident_screen([LABELS[3], noise(50, 115, 2)])
