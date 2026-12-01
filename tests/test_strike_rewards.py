@@ -18,19 +18,22 @@ FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures")
 CLOSE = (540, 1604)  # the popup's Close button
 
 
-def rewards_screen():
+def rewards_screen(fixture="strike_rc_cradle_rewards.png"):
     screen = np.zeros((1920, 1080, 3), np.uint8)
-    popup = cv2.imread(os.path.join(FIXTURES, "strike_rc_cradle_rewards.png"))
+    popup = cv2.imread(os.path.join(FIXTURES, fixture))
     screen[230:230 + popup.shape[0], :popup.shape[1]] = popup
     return screen
 
 
 class RcCradleRewardsTests(unittest.TestCase):
     def test_the_rewards_popup_is_closed_in_every_mode(self):
+        # The popup comes with an "Rc Cradle Rewards" title after a run, and
+        # without one when the ward's screen opens with more rewards waiting.
         templates = load_templates()
-        screen = rewards_screen()
-        for mode in bot.modes():
-            with self.subTest(mode=mode):
+        for fixture in ("strike_rc_cradle_rewards.png", "strike_rc_cradle_rewards_untitled.png"):
+          screen = rewards_screen(fixture)
+          for mode in bot.modes():
+            with self.subTest(mode=mode, popup=fixture):
                 cfg = bot.load_rules(paths.RULES, mode)
                 matched = bot.match_rule(screen, cfg["rules"], templates, cfg["threshold"], {})
                 self.assertIsNotNone(matched, "no rule knows the Rc Cradle Rewards popup")

@@ -11,7 +11,7 @@
     { "name": "ok_popup",        "template": "ok_popup",          "cooldown": 2, "threshold": 0.85 },
     { "name": "close_popup",     "template": "close_popup",       "cooldown": 2 },
     { "name": "ok_popup2",       "template": "ok_popup2",         "cooldown": 2, "threshold": 0.85 },
-    { "name": "rc_cradle_rewards", "template": "rc_cradle_rewards", "region": [300, 200, 780, 380],
+    { "name": "rc_cradle_rewards", "template": "rc_cradle_rewards", "region": [30, 1420, 760, 1540],
       "tap_at": [540, 1604], "cooldown": 3 },
     { "name": "quest_cleared",   "template": "quest_cleared_tap", "cooldown": 4, "counts_as_clear": true },
     { "name": "results_next",    "template": "next_red",          "cooldown": 2 },
