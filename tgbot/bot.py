@@ -9,6 +9,7 @@ template is on screen. Rules whose template image is missing are skipped.
     python bot.py --wards 14:30 2:50:B                ward 14 x30 on A, then ward 2 x50 on B
     python bot.py --mode ward                         repeat the open Territory ward on A
     python bot.py --mode strike                       Strike: the x1.4 ATK ward, Soul Bonus x5, again and again
+    python bot.py --mode strike --buy-souls --max-refills 5   ...and buy souls with 1 Kaku Gem, up to 5 times
     python bot.py --runs 30 --shutdown                stop after 30 quests, then turn the PC off
     python bot.py --test                              show what it sees once, without tapping
 
@@ -154,7 +155,7 @@ def run(args):
     dev = Device(args.device, force_mouse=args.mouse)
     story = Story(templates, default_thr, args.book, args.story_difficulty)
     wards = Wards(templates, args.wards, args.difficulty)
-    strike = Strike(templates)
+    strike = Strike(templates, args.buy_souls, args.max_refills)
     if not args.test:
         setup_hotkeys()
         if args.control:
@@ -257,6 +258,8 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts):
                 "open_ward": lambda: wards.open_ward(dev, cleared),
                 "strike_list": lambda: strike.strike_list(screen),
                 "strike_ward": lambda: strike.strike_ward(screen),
+                "recover_souls": lambda: strike.recover_souls(),
+                "confirm_soul_recovery": lambda: strike.confirm_soul_recovery(screen),
             }
             action = rule.get("action")
             if action in actions:
@@ -326,6 +329,11 @@ def main(argv=None):
                    help="story difficulty; default: the one that is selected")
     p.add_argument("--difficulty", default="A", choices=sorted(DIFFICULTY_X),
                    help="ward difficulty when --wards does not give one (default A)")
+    p.add_argument("--buy-souls", action="store_true",
+                   help="strike: when fewer than 5 souls are left, buy 5 for 1 Kaku Gem (only at that price) "
+                        "instead of stopping")
+    p.add_argument("--max-refills", type=int, default=0,
+                   help="strike with --buy-souls: buy souls at most this many times (0 = no limit)")
     p.add_argument("--runs", type=int, default=0, help="stop after this many cleared quests (0 = no limit)")
     p.add_argument("--shutdown", action="store_true",
                    help="shut the PC down when the bot stops by itself (runs reached, story caught up, "

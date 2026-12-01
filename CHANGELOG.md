@@ -17,6 +17,10 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   fights the Strong opponent, again and again. It stops when fewer than 5 souls
   are left and never buys souls with Kaku gems. Choose **Strike** at the top of
   the app, and how many quests to play (0 = until the souls run out).
+- Strike can buy souls when they run out: turn on **Buy 5 souls for 1 Kaku
+  Gem** and set **at most N times** (0 = no limit). It only buys at that
+  price; if the game asks for more, it says no and stops. With the switch off,
+  any soul offer is closed and nothing is bought, in every mode.
 
 ## [1.5.0] - 2026-11-30
 

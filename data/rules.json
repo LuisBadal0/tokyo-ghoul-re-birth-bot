@@ -8,6 +8,10 @@
   "_comment": "Screens every mode shares. Each mode adds its own rules from modes/<mode>.json after these.",
 
   "rules": [
+    { "name": "recover_souls",   "template": "recover_souls_prompt",  "action": "recover_souls",
+      "cooldown": 3, "_comment": "Strike's soul offer: Yes only when buying souls is on, else Close" },
+    { "name": "confirm_soul_recovery", "template": "confirm_soul_recovery", "action": "confirm_soul_recovery",
+      "cooldown": 3, "_comment": "Spends Kaku gems: never left to skip_yes below" },
     { "name": "ok_popup",        "template": "ok_popup",          "cooldown": 2, "threshold": 0.85 },
     { "name": "close_popup",     "template": "close_popup",       "cooldown": 2 },
     { "name": "ok_popup2",       "template": "ok_popup2",         "cooldown": 2, "threshold": 0.85 },

@@ -91,7 +91,7 @@ MESSAGES = {
                       "The game's wards seem to have changed: none of the queued wards was played. "
                       "The screens are saved in unknown/."),
     "no_souls": ("Tokyo Ghoul bot finished",
-                 "Fewer than 5 souls left for the x5 Soul Bonus. No souls were bought with Kaku gems."),
+                 "Fewer than 5 souls left for the x5 Soul Bonus (see the log for any souls bought)."),
     "no_strike_ward": ("Tokyo Ghoul bot stopped",
                        "No Strike ward multiplies the ATK of ghoul allies by 1.4, or the event is over."),
     "setup_error": ("Tokyo Ghoul bot could not start", "Check that BlueStacks is open with the game."),
