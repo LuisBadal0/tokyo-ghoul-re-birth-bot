@@ -106,16 +106,21 @@ def check(banner, saved, name, titles):
     """Whether the ward on screen is no longer `name`: (changed, what it looks like).
 
     banner: the banner on screen; saved: the ward's banner picture (or None);
-    name: the ward's game name. Without a saved picture or a name that says
-    what the ward is, nothing can be compared and it never counts as changed.
+    name: the ward's game name. Without a saved picture or a name, nothing can
+    be compared and it never counts as changed. An event ward's name says no
+    colour or title: it changed once its banner has a ward title again.
     """
     want_colour, want_kind = expected(name or "")
     seen_colour, seen_kind = colour(banner), kind(banner, titles)
     seen = describe(seen_colour, seen_kind)
-    if saved is None or saved.shape != banner.shape or not (want_colour or want_kind):
+    if saved is None or saved.shape != banner.shape or not name:
         return False, seen
     if same_picture(banner, saved):
         return False, seen
+    if not (want_colour or want_kind):
+        # An event ward ("One Who Devours: Toka"): it changed once its banner
+        # is a normal ward's again, with a ward title.
+        return seen_kind is not None, seen
     wrong = (want_colour and seen_colour != want_colour) or (want_kind and seen_kind != want_kind)
     return bool(wrong), seen
 
@@ -123,6 +128,28 @@ def check(banner, saved, name, titles):
 # What each kind of ward gives, for the cards.
 REWARDS = {"kagune": "weapon mods", "quinque": "weapon mods", "growth": "character upgrades",
            "gold": "credits", "common front": ""}
+
+
+EVENT_WARD = "Event Ward"  # a ward with an event's banner the bot has no picture of
+
+
+def load_events(folder=None):
+    """{name: banner} of the events in data/wards/events, named by their file:
+    "One Who Devours - Toka.png" is the "One Who Devours: Toka" event."""
+    folder = folder or paths.WARD_EVENTS
+    events = {}
+    if os.path.isdir(folder):
+        for f in sorted(os.listdir(folder)):
+            if f.endswith(".png"):
+                image = cv2.imread(os.path.join(folder, f), cv2.IMREAD_COLOR)
+                if image is not None:
+                    events[f[:-4].replace(" - ", ": ")] = image
+    return events
+
+
+def event_name(picture, events):
+    """The event whose banner this is, or None."""
+    return next((name for name, image in events.items() if same_picture(picture, image)), None)
 
 
 def name_for(seen_colour, seen_kind):

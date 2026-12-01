@@ -187,8 +187,11 @@ mode's next quest). It acts on the first rule whose image is on screen.
 - **Scan wards**: opens each ward in **Territory > Incident**, reads its number
   from "Ward #NN" and its banner, updates the wards the game changed and adds
   the ones it has never seen (with their "#NN" label from the list), then goes
-  back for the next row and stops when every row is done. The log ends with
-  what it found.
+  back for the next row and stops when every row is done. It follows wards
+  the game reshuffled, and a ward an event took over is named after the event
+  ("One Who Devours: Toka", from the event banners in `data/wards/events`, or
+  "Event Ward" for one it has no picture of); once the event ends, the next
+  scan finds the ward again. The log ends with what it found.
 - **Strike**: from another tab it taps **Territory**, then **Strike**. In the
   Strike list it opens the **Details** of the row whose yellow line reads
   "Multiplies the ATK of ghoul allies by 1.4". On the ward's screen it taps **>**
@@ -226,9 +229,10 @@ numbers too.
 The bot reads a ward number by comparing its digits with the "Ward #NN"
 headers it already has, so it never guesses a digit it has not seen. No ward
 has had a 5 or a 6 so far: the first one is left alone (its screen saved in
-`unknown/`) until a release adds it. It also leaves a ward alone when its
-banner is an event's, such as "One Who Devours", which borrows a ward for a
-few hours; the bot plays that ward again once the event ends.
+`unknown/`) until a release adds it. A ward an event took over (such as
+"One Who Devours") becomes that event's ward, banner and all, until a scan
+finds it is a normal ward again. To name a new event, add its banner to
+`data/wards/events` as `<Event name> - <subtitle>.png` (`-` stands for `:`).
 
 What the bot updates goes in `data/wards` next to the exe (`captured.json`
 and the pictures), is kept across app updates and wins over the wards the app

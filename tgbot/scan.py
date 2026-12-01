@@ -12,8 +12,10 @@ For each row of the Incident list it taps Details, and on the ward's screen:
 - goes back to the list for the next row.
 
 When the game reshuffles its wards, each shows a banner another ward had:
-the scan follows them. It leaves a ward alone when its banner is an event's
-(no ward title), and when it cannot read the number: a digit no saved ward
+the scan follows them. An event's banner (no ward title) makes the ward that
+event's ("One Who Devours: Toka", from data/wards/events, or "Event Ward").
+It leaves a ward alone when its banner cannot be read, and when it cannot read
+the number: a digit no saved ward
 shows yet (the first ward with a 5, say) is never guessed. Such wards are
 named in the summary. Every change is made only
 when two screenshots in a row agree. Wards with no active incident are not in
@@ -115,7 +117,8 @@ class Scan:
             changed, seen = banner.check(picture, banner.saved_banner(number), name, self.titles)
             now = changed_to(picture, number, self.titles, swaps=True) if changed else None
             if changed and now is None:
-                log(f"Ward #{number} shows {seen}, not the {name}: an event's banner? Left as it is.")
+                log(f"Ward #{number} shows {seen}, not the {name}, and its banner could not be read. "
+                    "Left as it is.")
                 self.left.append(f"#{number} ({seen})")
                 return self._done(number)
             if changed:
@@ -133,7 +136,7 @@ class Scan:
             log(f"Ward #{number} is new, but its \"#{number}\" in the list could not be cut: not added.")
             return self._give_up(opened, f"#{number} (new, no label)", number)
         if now is None:
-            log(f"Ward #{number} is new, but its banner is not a ward's (an event?): not added.")
+            log(f"Ward #{number} is new, but its banner could not be read: not added.")
             self.left.append(f"#{number} (new, {banner.describe(banner.colour(picture), banner.kind(picture, self.titles))})")
             return self._give_up(opened, None, number)
         again = self._read_again(number, now)

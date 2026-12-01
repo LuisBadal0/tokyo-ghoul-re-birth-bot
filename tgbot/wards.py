@@ -262,18 +262,24 @@ def find_ward(dev, ward, details_tpl, labels, max_steps=12):
 # ---------- a ward the game changed ----------
 
 def changed_to(picture, ward, titles, swaps=False):
-    """What `ward` is now, from its banner ("Blue Quinque Ward"), or None when
-    the banner is not a normal ward's (an event's has no ward title).
+    """What `ward` is now, from its banner ("Blue Quinque Ward"), or None.
 
     When the game reshuffles its wards, each one shows a banner another ward
-    had. A scan reads every ward, so it follows them (swaps=True). During a
-    run only the queued ward is read, so a banner that is exactly another
-    ward's is left alone there: the scan sorts the wards out."""
+    had, and events take wards over for a while. A scan reads every ward, so
+    it follows both (swaps=True): an event's banner (no ward title) names the
+    ward after the event ("One Who Devours: Toka", from data/wards/events), or
+    "Event Ward" for one the bot has no picture of. During a run only the
+    queued ward is read, so a banner that is exactly another ward's, or an
+    event's, is left alone there: the scan sorts the wards out."""
+    seen_kind = banner.kind(picture, titles)
     if not swaps:
         banners = load_numbered(paths.WARD_BANNERS, paths.USER_WARD_BANNERS)
         if any(n != ward and banner.same_picture(picture, image) for n, image in banners.items()):
             return None
-    return banner.name_for(banner.colour(picture), banner.kind(picture, titles))
+        return banner.name_for(banner.colour(picture), seen_kind)
+    if seen_kind is None:
+        return banner.event_name(picture, banner.load_events()) or banner.EVENT_WARD
+    return banner.name_for(banner.colour(picture), seen_kind)
 
 
 def reward_of(name):

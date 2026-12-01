@@ -174,7 +174,7 @@ class ScanTests(ExeFolders):
     def rows(n):
         return [wards.LIST_TOP + 120 + i * 180 for i in range(n)]
 
-    def test_a_scan_updates_changed_wards_adds_new_ones_and_leaves_events(self):
+    def test_a_scan_updates_changed_wards_adds_new_ones_and_follows_events(self):
         new_label = noise(50, 115, 2)
         list_screen = incident_screen([LABELS[3], LABELS[20], new_label, LABELS[14]])
         y3, y20, y24, y14 = self.rows(4)
@@ -182,20 +182,23 @@ class ScanTests(ExeFolders):
             y3: ward_screen(HEADERS[3], banner.saved_banner(3)),                # unchanged
             y20: ward_screen(HEADERS[20], shining(banner.saved_banner(3))),     # now Blue Quinque
             y24: ward_screen(header_for("24"), shining(banner.saved_banner(22))),  # new: Red Quinque
-            y14: ward_screen(HEADERS[14], banner.saved_banner(11)),             # an event
+            y14: ward_screen(HEADERS[14], banner.saved_banner(11)),             # the "One Who Devours: Toka" event
         }
         self.assertEqual(self.scan_through(list_screen, screens), "scan_done")
 
-        self.assertEqual(self.mine_json(), {"20": {"name": "Blue Quinque Ward", "reward": "weapon mods"},
+        self.assertEqual(self.mine_json(), {"14": {"name": "One Who Devours: Toka", "reward": ""},
+                                            "20": {"name": "Blue Quinque Ward", "reward": "weapon mods"},
                                             "24": {"name": "Red Quinque Ward", "reward": "weapon mods"}})
         np.testing.assert_array_equal(self.picture("labels", 24), new_label)
         np.testing.assert_array_equal(self.picture("headers", 24), header_for("24"))
-        self.assertIsNone(self.picture("banners", 14))  # the event's banner is not saved
+        np.testing.assert_array_equal(self.picture("banners", 14), banner.crop(screens[y14]))
         self.assertIn("Updated ward #20: it is now the Blue Quinque Ward (was the Red Kagune Ward).", self.logged)
+        self.assertIn("Updated ward #14: it is now the One Who Devours: Toka (was the Yellow Kagune Ward).",
+                      self.logged)
         self.assertIn("Added ward #24: the Red Quinque Ward.", self.logged)
         summary = next(line for line in self.logged if line.startswith("Scan done: "))
-        self.assertEqual(summary, "Scan done: 4 wards looked at; updated: #20 (Blue Quinque Ward); "
-                                  "added: #24 (Red Quinque Ward); left as they are: #14 (a red banner).")
+        self.assertEqual(summary, "Scan done: 4 wards looked at; updated: #20 (Blue Quinque Ward), "
+                                  "#14 (One Who Devours: Toka); added: #24 (Red Quinque Ward).")
         self.assertTrue(any(line.startswith("Not in the Incident list") and "#1," in line for line in self.logged))
 
         # The bot now knows ward #24: a run finds it in the list and plays it.
@@ -221,12 +224,39 @@ class ScanTests(ExeFolders):
         self.assertEqual(self.scan_through(list_screen, screens), "scan_done")
         self.assertEqual(self.mine_json(), {"3": {"name": "Yellow Quinque Ward", "reward": "weapon mods"},
                                             "8": {"name": "Common Front", "reward": ""},
+                                            "14": {"name": "One Who Devours: Toka", "reward": ""},
                                             "23": {"name": "Green Kagune Ward", "reward": "weapon mods"}})
         np.testing.assert_array_equal(self.picture("banners", 3),  # #23's old banner, as shipped
                                       load_numbered(os.path.join(SHIPPED_WARDS, "banners"))[23])
         self.assertIn(8, wards.load_info())  # the app lists it now
         summary = next(line for line in self.logged if line.startswith("Scan done: "))
-        self.assertIn("left as they are: #14 (a red banner)", summary)
+        self.assertNotIn("left as they are", summary)
+
+    def test_an_event_the_bot_has_no_picture_of_is_an_event_ward(self):
+        # A new event's banner: no ward title, and not one in data/wards/events.
+        new_event = shining(banner.saved_banner(11))
+        self.assertIsNone(banner.event_name(new_event, banner.load_events()))
+        list_screen = incident_screen([LABELS[14]])
+        (y14,) = self.rows(1)
+        self.scan_through(list_screen, {y14: ward_screen(HEADERS[14], new_event)})
+        self.assertEqual(self.mine_json(), {"14": {"name": "Event Ward", "reward": ""}})
+        np.testing.assert_array_equal(self.picture("banners", 14), new_event)  # the card shows it
+
+    def test_when_the_event_ends_the_next_scan_finds_the_ward_again(self):
+        list_screen = incident_screen([LABELS[14]])
+        (y14,) = self.rows(1)
+        self.scan_through(list_screen, {y14: ward_screen(HEADERS[14], banner.saved_banner(11))})
+        self.assertEqual(wards.game_info()[14]["name"], "One Who Devours: Toka")
+        # A scan while the event goes on changes nothing.
+        self.logged.clear()
+        self.scan_through(list_screen, {y14: ward_screen(HEADERS[14], shining(banner.saved_banner(11)))})
+        self.assertFalse(any(line.startswith("Updated ward") for line in self.logged))
+        # The event is over: #14 is a Yellow Kagune ward again.
+        yellow = load_numbered(os.path.join(SHIPPED_WARDS, "banners"))[14]
+        self.scan_through(list_screen, {y14: ward_screen(HEADERS[14], yellow)})
+        self.assertEqual(wards.game_info()[14], {"name": "Yellow Kagune Ward", "reward": "weapon mods"})
+        self.assertIn("Updated ward #14: it is now the Yellow Kagune Ward (was the One Who Devours: Toka).",
+                      self.logged)
 
     def test_a_new_ward_with_an_unknown_digit_is_left_and_not_opened_again(self):
         header = header_for("2?")
