@@ -26,12 +26,15 @@ def load_templates(folder=paths.TEMPLATES):
     return templates
 
 
-def load_numbered(folder):
-    """{N: image} for the N.png files in `folder` (ward labels, headers)."""
-    if not os.path.isdir(folder):
-        return {}
-    return {int(f[:-4]): cv2.imread(os.path.join(folder, f), cv2.IMREAD_COLOR)
-            for f in os.listdir(folder) if f.endswith(".png") and f[:-4].isdigit()}
+def load_numbered(*folders):
+    """{N: image} for the N.png files in `folders` (ward labels, headers); a
+    later folder's picture wins (your captured wards over the shipped ones)."""
+    found = {}
+    for folder in folders:
+        if os.path.isdir(folder):
+            found.update({int(f[:-4]): cv2.imread(os.path.join(folder, f), cv2.IMREAD_COLOR)
+                          for f in os.listdir(folder) if f.endswith(".png") and f[:-4].isdigit()})
+    return found
 
 
 def find(screen, template, threshold, region=None):

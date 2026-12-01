@@ -1,0 +1,188 @@
+"""Scan wards (--mode scan, the app's "Scan wards"): open every ward in
+Territory > Incident, read what it is, and update the wards the game changed
+or added.
+
+For each row of the Incident list it taps Details, and on the ward's screen:
+
+- reads the ward number from the "Ward #NN" header (wards.read_number);
+- reads the banner: its colour and title give the ward's name ("Blue Quinque
+  Ward", banner.name_for). A known ward whose banner changed is updated; a
+  number the bot has never seen is added, with its header, banner and the
+  "#NN" label cut from the list row it came from;
+- goes back to the list for the next row.
+
+When the game reshuffles its wards, each shows a banner another ward had:
+the scan follows them. An event's banner (no ward title) makes the ward that
+event's ("One Who Devours: Toka", from data/wards/events, or "Event Ward").
+It leaves a ward alone when its banner cannot be read, and when it cannot read
+the number: a digit no saved ward
+shows yet (the first ward with a 5, say) is never guessed. Such wards are
+named in the summary. Every change is made only
+when two screenshots in a row agree. Wards with no active incident are not in
+the list, so they are not checked.
+"""
+import time
+
+from . import banner
+from .common import Finished, log
+from .vision import best_match, save_unknown
+from .wards import (BACK_BUTTON, TwoReads, changed_to, cut_label, game_info, header_of, learn, list_rows,
+                    load_pictures, read_number, scroll_to_top)
+
+DETAILS_X = 795  # the Details buttons' x in the Incident list
+MAX_SCROLLS = 15
+
+
+class Scan:
+    """Handles the "scan_list" and "scan_ward" actions of modes/scan.json."""
+
+    def __init__(self, templates):
+        self.details_tpl = templates.get("incident_details")
+        self.titles = banner.load_titles()
+        self.seen = set()     # ward numbers looked at
+        self.given_up = {}    # {i: label} rows that could not be read, not to open again
+        self.opened = None    # the row just tapped: {"ward": number or None, "label": its "#NN" or None}
+        self.where = None     # where a known label sits in a row, to cut a new one the same way
+        self.reads = TwoReads()
+        self.updated, self.added, self.left = [], [], []
+        self._reload()
+
+    def _reload(self):
+        self.labels, self.headers = load_pictures()
+        self.info = game_info()
+
+    def announce(self):
+        log("Scanning the wards: opening each ward in Territory > Incident to read what it is.")
+
+    # ---------- the Incident list ----------
+    def scan_list(self, dev):
+        """Tap the Details of the first row not looked at yet; when every row
+        has been, end the scan."""
+        scroll_to_top(dev)
+        last = None
+        for _ in range(MAX_SCROLLS):
+            screen = dev.screenshot()
+            rows = list_rows(screen, self.details_tpl, self.labels)
+            self.where = next((where for _, ward, where in rows if ward is not None), self.where)
+            for dy, ward, _ in rows:
+                if ward is not None and ward not in self.seen:
+                    self.opened = {"ward": ward, "label": None}
+                    return {"tap_at": (DETAILS_X, dy), "label": f"scan_open_ward_{ward}"}
+                if ward is None and self.where is not None:
+                    label = cut_label(screen, dy, self.where)
+                    if best_match(label, self.given_up) is None:
+                        self.opened = {"ward": None, "label": label}
+                        return {"tap_at": (DETAILS_X, dy), "label": "scan_open_new_ward"}
+            shown = [ward for _, ward, _ in rows]
+            if shown == last:
+                break  # the end of the list
+            last = shown
+            dev.swipe(540, 1200, 540, 900, 1500)  # slow drag, about one row
+            time.sleep(1.2)
+        self._finish()
+
+    def _finish(self):
+        notes = [f"{len(self.seen)} ward{'' if len(self.seen) == 1 else 's'} looked at"]
+        if self.updated:
+            notes.append("updated: " + ", ".join(self.updated))
+        if self.added:
+            notes.append("added: " + ", ".join(self.added))
+        if self.left:
+            notes.append("left as they are: " + ", ".join(self.left))
+        if not self.updated and not self.added:
+            notes.append("nothing changed")
+        log("Scan done: " + "; ".join(notes) + ".")
+        missing = sorted(set(self.info) - self.seen)
+        if missing:
+            log("Not in the Incident list (no active incident), so not checked: "
+                + ", ".join(f"#{n}" for n in missing) + ".")
+        raise Finished("scan_done")
+
+    # ---------- a ward's screen ----------
+    def scan_ward(self, screen):
+        opened = self.opened
+        if opened is None:  # open before the scan began, or a stray tap: back to the list
+            return self._back()
+        header = header_of(screen)
+        number = read_number(header, self.headers)
+        if number is None:
+            log("A ward's number could not be read: it has a digit no saved ward shows yet. "
+                "It is left as it is; its screen is saved in unknown/.")
+            save_unknown(screen)
+            return self._give_up(opened, "a ward whose number has a new digit")
+        picture = banner.crop(screen)
+        known = self.info.get(number)
+        if known:
+            name = known.get("name", "")
+            changed, seen = banner.check(picture, banner.saved_banner(number), name, self.titles)
+            now = changed_to(picture, number, self.titles, swaps=True) if changed else None
+            if changed and now is None:
+                log(f"Ward #{number} shows {seen}, not the {name}, and its banner could not be read. "
+                    "Left as it is.")
+                self.left.append(f"#{number} ({seen})")
+                return self._done(number)
+            if changed:
+                again = self._read_again(number, now)
+                if again:
+                    return again
+                learn(screen, number, now, old=name, label=opened["label"])
+                self.updated.append(f"#{number} ({now})")
+            elif opened["label"] is not None and opened["ward"] is None:
+                # Its "#NN" no longer matched the saved label: keep the one it shows now.
+                learn_label(number, opened["label"])
+            return self._done(number)
+        now = changed_to(picture, number, self.titles, swaps=True)
+        if opened["label"] is None and number not in self.labels:
+            log(f"Ward #{number} is new, but its \"#{number}\" in the list could not be cut: not added.")
+            return self._give_up(opened, f"#{number} (new, no label)", number)
+        if now is None:
+            log(f"Ward #{number} is new, but its banner could not be read: not added.")
+            self.left.append(f"#{number} (new, {banner.describe(banner.colour(picture), banner.kind(picture, self.titles))})")
+            return self._give_up(opened, None, number)
+        again = self._read_again(number, now)
+        if again:
+            return again
+        learn(screen, number, now, header=True, label=opened["label"])
+        self.added.append(f"#{number} ({now})")
+        return self._done(number)
+
+    def _read_again(self, number, now):
+        """None when two screenshots in a row agree on `now`; else the tap to wait for another."""
+        if self.reads.agree(number, now):
+            return None
+        if self.reads.tries[number] <= 3:
+            label = f"scan_read_ward_{number}_again"
+            return {"tap": False, "label": label, "name": label}
+        log(f"Ward #{number}'s banner keeps reading differently: left as it is.")
+        self.left.append(f"#{number} (unclear banner)")
+        return self._done(number)
+
+    def _done(self, number):
+        self.seen.add(number)
+        self._reload()
+        return self._back()
+
+    def _give_up(self, opened, note, number=None):
+        if opened["label"] is not None:
+            self.given_up[len(self.given_up)] = opened["label"]
+        if number is not None:
+            self.seen.add(number)
+        elif opened["ward"] is not None:
+            self.seen.add(opened["ward"])
+        if note:
+            self.left.append(note)
+        return self._back()
+
+    def _back(self):
+        self.opened = None
+        return {"tap_at": BACK_BUTTON, "label": "scan_back_to_list"}
+
+    def describe(self, screen, action):
+        if action == "scan_ward":
+            return f"ward #{read_number(header_of(screen), self.headers)} (read from its header)"
+        return f"rows in the list: {[ward for _, ward, _ in list_rows(screen, self.details_tpl, self.labels)]}"
+
+
+def learn_label(number, label):
+    from .capture_ward import record
+    record(number, label=label)

@@ -86,8 +86,9 @@ Double-click **`TokyoGhoulBot.exe`** (or run `python app.py` from the source).
    **Start** with the same wards in the same order asks whether to continue
    from there or start over. Finishing the whole queue clears it.
 
-Click a ward's name to rename it; names are saved. Turn on **Shut down the PC
-when it stops** to turn the PC off when the bot stops by itself or
+Click a ward's name to rename it; names are saved. When the game changes a
+ward, the bot updates it (see below). Turn on **Shut down the PC when it
+stops** to turn the PC off when the bot stops by itself or
 because of an error (not when you stop it).
 
 Whenever the bot stops without you (finished, stuck, emulator gone, or an
@@ -174,10 +175,23 @@ mode's next quest). It acts on the first rule whose image is on screen.
   reads its banner (top right): its colour and its title (Kagune, Quinque,
   Growth, Gold, Common Front, from `data/wards/titles`). If the banner no
   longer looks like the saved one *and* its colour or title is not what the
-  ward's name in `wards.json` says, the game has changed that ward: the bot
-  logs what it looks like now, saves the screen in `unknown/`, goes back
-  without pressing **Confirm** and moves on to the next ward. The app marks
-  the ward **CHANGED** and shows a warning at the top.
+  ward's name in `wards.json` says, the game has changed that ward. When the
+  banner is a normal ward's (a colour and one of those titles) and two
+  screenshots in a row agree, the bot updates the ward by itself: it saves the
+  new banner and name ("Updated ward #20: it is now the Blue Quinque Ward"),
+  the card follows, and it plays the ward. Otherwise (an event's banner such
+  as "One Who Devours", or exactly another ward's banner) it logs what it
+  looks like, saves the screen in `unknown/`, goes back without pressing
+  **Confirm** and moves on to the next ward; the app marks the ward
+  **CHANGED** and shows a warning at the top.
+- **Scan wards**: opens each ward in **Territory > Incident**, reads its number
+  from "Ward #NN" and its banner, updates the wards the game changed and adds
+  the ones it has never seen (with their "#NN" label from the list), then goes
+  back for the next row and stops when every row is done. It follows wards
+  the game reshuffled, and a ward an event took over is named after the event
+  ("One Who Devours: Toka", from the event banners in `data/wards/events`, or
+  "Event Ward" for one it has no picture of); once the event ends, the next
+  scan finds the ward again. The log ends with what it found.
 - **Strike**: from another tab it taps **Territory**, then **Strike**. In the
   Strike list it opens the **Details** of the row whose yellow line reads
   "Multiplies the ATK of ghoul allies by 1.4". On the ward's screen it taps **>**
@@ -206,24 +220,32 @@ Game updates can move wards to other numbers. The app lists the wards in
 
 ### Adding or updating a ward
 
-When the app marks a ward **CHANGED**, first look at the screen saved in
-`unknown/`. An event (such as "One Who Devours") often uses a ward's banner
-for a few hours; the bot skips the ward meanwhile and plays it again once the
-event ends, so nothing needs changing. When the ward really changed, or a new
-ward number appears, run from the source folder with BlueStacks open:
+Wards update by themselves while the bot plays them (see **Changed wards**
+above). To check every ward at once, press **Update wards** (above the ward
+list, or in the warning bar) with BlueStacks open and the bot stopped: the bot
+scans every ward in the Incident list (**Scan wards** above) and adds new ward
+numbers too.
 
-1. Open the ward's screen (the one with **Confirm**), then
-   `python -m tgbot.capture_ward 24 --name "Red Quinque Ward" --reward "weapon mods"`.
-   It saves the "Ward #24" header and the banner, and adds or renames the ward
-   in `wards.json`. For a ward that only changed, give its number and new name.
-2. For a new ward number only: open **Territory > Incident**, scroll so the
-   new ward's row shows next to at least one ward the bot already knows, and
-   run `python -m tgbot.capture_ward 24` again. It saves the "#24" label.
+The bot reads a ward number by comparing its digits with the "Ward #NN"
+headers it already has, so it never guesses a digit it has not seen. No ward
+has had a 5 or a 6 so far: the first one is left alone (its screen saved in
+`unknown/`) until a release adds it. A ward an event took over (such as
+"One Who Devours") becomes that event's ward, banner and all, until a scan
+finds it is a normal ward again. To name a new event, add its banner to
+`data/wards/events` as `<Event name> - <subtitle>.png` (`-` stands for `:`).
 
-It cuts the pictures where the bot reads them, so they always fit. It refuses
-another ward's screen, a banner that is another ward's (an event: `--force`
-saves it anyway), and a name the banner does not match. `--screen shot.png`
-reads a saved screenshot instead of the emulator. Then rebuild the exe.
+What the bot updates goes in `data/updated-wards` next to the exe
+(`captured.json` and the pictures), is kept across app updates and wins over
+the wards the app ships.
+
+For developers, from the source folder: `python bot.py --mode scan` runs a
+scan, and it (or a run) writes to the project's own `data/wards`, to commit.
+For a ward the bot cannot add alone, such as the first with a 5,
+`python -m tgbot.capture_ward 24 --name "Red Quinque Ward" --reward "weapon mods"`
+on the ward's screen, then `python -m tgbot.capture_ward 24` on the Incident
+list (with the new row next to a known one), saves its header, banner, label
+and name; commit them and rebuild. `--force` saves a banner that looks wrong;
+`--screen shot.png` reads a saved screenshot instead of the emulator.
 
 ### Teaching it a new button
 
@@ -286,6 +308,7 @@ tgbot/                the code
   banner.py             reads a ward's banner to notice a changed ward
   capture.py            saves a new template from the screen
   capture_ward.py       saves a ward's header, banner, label and name
+  scan.py               scan mode: reads every ward, updates and adds wards
   notify.py             Windows notification when the bot stops
   updater.py            signed in-app updates
   selftest.py           offline checks of a built exe (--self-test)

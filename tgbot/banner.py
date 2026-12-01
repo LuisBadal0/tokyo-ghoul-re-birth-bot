@@ -9,8 +9,8 @@ picture as data/wards/banners/NN.png. From a banner this reads:
   Growth, Gold, Common Front), cut from the banners, so it does not depend on
   the ward number.
 
-What a ward should be comes from its shipped name in wards.json ("Red Kagune
-Ward" is red and Kagune). A ward counts as changed only when two things agree:
+What a ward should be comes from its name in the game (wards.game_info:
+"Red Kagune Ward" is red and Kagune). A ward counts as changed only when two things agree:
 the banner no longer looks like the saved picture, and the colour or kind read
 from it is not the expected one. Banners have moving effects that can lower
 the picture's score, so the picture alone is not enough.
@@ -106,21 +106,71 @@ def check(banner, saved, name, titles):
     """Whether the ward on screen is no longer `name`: (changed, what it looks like).
 
     banner: the banner on screen; saved: the ward's banner picture (or None);
-    name: the ward's shipped name. Without a saved picture or a name that says
-    what the ward is, nothing can be compared and it never counts as changed.
+    name: the ward's game name. Without a saved picture or a name, nothing can
+    be compared and it never counts as changed. An event ward's name says no
+    colour or title: it changed once its banner has a ward title again.
     """
     want_colour, want_kind = expected(name or "")
     seen_colour, seen_kind = colour(banner), kind(banner, titles)
     seen = describe(seen_colour, seen_kind)
-    if saved is None or saved.shape != banner.shape or not (want_colour or want_kind):
+    if saved is None or saved.shape != banner.shape or not name:
         return False, seen
     if same_picture(banner, saved):
         return False, seen
+    if not (want_colour or want_kind):
+        # An event ward ("One Who Devours: Toka"): it changed once its banner
+        # is a normal ward's again, with a ward title.
+        return seen_kind is not None, seen
     wrong = (want_colour and seen_colour != want_colour) or (want_kind and seen_kind != want_kind)
     return bool(wrong), seen
 
 
-def saved_banner(ward, folder=paths.WARD_BANNERS):
-    path = os.path.join(folder, f"{ward}.png")
-    return cv2.imread(path, cv2.IMREAD_COLOR) if os.path.exists(path) else None
+# What each kind of ward gives, for the cards.
+REWARDS = {"kagune": "weapon mods", "quinque": "weapon mods", "growth": "character upgrades",
+           "gold": "credits", "common front": ""}
+
+
+EVENT_WARD = "Event Ward"  # a ward with an event's banner the bot has no picture of
+
+
+def load_events(folder=None):
+    """{name: banner} of the events in data/wards/events, named by their file:
+    "One Who Devours - Toka.png" is the "One Who Devours: Toka" event."""
+    folder = folder or paths.WARD_EVENTS
+    events = {}
+    if os.path.isdir(folder):
+        for f in sorted(os.listdir(folder)):
+            if f.endswith(".png"):
+                image = cv2.imread(os.path.join(folder, f), cv2.IMREAD_COLOR)
+                if image is not None:
+                    events[f[:-4].replace(" - ", ": ")] = image
+    return events
+
+
+def event_name(picture, events):
+    """The event whose banner this is, or None."""
+    return next((name for name, image in events.items() if same_picture(picture, image)), None)
+
+
+def name_for(seen_colour, seen_kind):
+    """The ward's name from what its banner shows ("Blue Quinque Ward",
+    "Gold Ward"), or None when the banner is not a normal ward (an event's,
+    or one that cannot be read)."""
+    if seen_kind in ("kagune", "quinque"):
+        return f"{seen_colour.title()} {seen_kind.title()} Ward" if seen_colour else None
+    return {"growth": "Growth Ward", "gold": "Gold Ward", "common front": "Common Front"}.get(seen_kind)
+
+
+def banner_path(ward):
+    """The ward's banner picture: the one you captured, else the shipped one, else None."""
+    for folder in (paths.USER_WARD_BANNERS, paths.WARD_BANNERS):
+        path = os.path.join(folder, f"{ward}.png")
+        if os.path.exists(path):
+            return path
+    return None
+
+
+def saved_banner(ward):
+    path = banner_path(ward)
+    return cv2.imread(path, cv2.IMREAD_COLOR) if path else None
 

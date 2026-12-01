@@ -17,5 +17,6 @@ python -m PyInstaller --noconfirm --onefile --windowed --name TokyoGhoulBot ^
   --add-data "%~dp0data\wards\headers;data\wards\headers" ^
   --add-data "%~dp0data\wards\banners;data\wards\banners" ^
   --add-data "%~dp0data\wards\titles;data\wards\titles" ^
+  --add-data "%~dp0data\wards\events;data\wards\events" ^
   --hidden-import tgbot.bot --hidden-import tgbot.selftest --hidden-import keyboard ^
   --distpath . --workpath "%WORK%" --specpath "%WORK%" app.py

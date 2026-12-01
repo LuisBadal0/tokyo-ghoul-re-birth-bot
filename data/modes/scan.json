@@ -1,0 +1,16 @@
+{
+  "description": "Scan wards: opens every ward in Territory > Incident, reads its number and banner, updates the wards the game changed and adds new ones, then stops. From another tab it taps Territory first.",
+  "rules": [
+    { "name": "scan_ward", "template": "ward_difficulty",
+      "requires": ["ward_confirm"],
+      "action": "scan_ward", "tap_at": [60, 1840], "cooldown": 3 },
+
+    { "name": "scan_list", "template": "incident_title",
+      "action": "scan_list", "cooldown": 4 },
+
+    { "name": "territory_map", "template": "territory_incident_btn",
+      "tap_at": [450, 1640], "cooldown": 5 },
+
+    { "name": "go_to_territory", "template": "nav_territory", "threshold": 0.75, "cooldown": 5 }
+  ]
+}
