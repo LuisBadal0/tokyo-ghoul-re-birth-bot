@@ -1,7 +1,8 @@
 """The emulator: screenshots over ADB, taps and swipes over ADB or the mouse.
 
 Screenshots always come from ADB (exact 1080x1920 frames, even if the window
-is small or covered).
+is small or covered). They come as raw pixels, which is about twice as quick
+as a PNG the emulator has to compress; PNG is the fallback.
 
 Taps go through ADB too when BlueStacks allows it (Settings > Advanced >
 Android Debug Bridge turned on). Then the bot never touches your mouse.
@@ -12,6 +13,7 @@ waits while you are using the mouse or keyboard.
 import ctypes
 import os
 import shutil
+import struct
 import time
 
 import cv2
@@ -40,6 +42,25 @@ def find_adb():
     raise SystemExit("Could not find adb. Install BlueStacks 5 or Android platform-tools.")
 
 
+RGBA_FORMATS = (1, 2)  # Android's RGBA_8888 and RGBX_8888: 4 bytes a pixel, R first
+
+
+def decode_raw(data):
+    """The picture in `screencap`'s raw output, or None if `data` is not one.
+
+    It is a header (width, height, pixel format, then on Android 12 and later
+    a colour space) followed by the pixels, 4 bytes each.
+    """
+    if len(data) < 12:
+        return None
+    w, h, fmt = struct.unpack_from("<3I", data)
+    size = w * h * 4
+    if fmt not in RGBA_FORMATS or not size or len(data) - size not in (12, 16):
+        return None
+    rgba = np.frombuffer(data, np.uint8, count=size, offset=len(data) - size).reshape(h, w, 4)
+    return cv2.cvtColor(rgba, cv2.COLOR_RGBA2BGR)
+
+
 def _idle_ms():
     """Milliseconds since the last mouse or keyboard input on this PC."""
     return win32api.GetTickCount() - win32api.GetLastInputInfo()
@@ -47,6 +68,8 @@ def _idle_ms():
 
 class Device:
     """Takes screenshots from the emulator and taps on it."""
+
+    raw = True  # False once a raw screenshot did not read: PNG from then on
 
     def __init__(self, serial="127.0.0.1:5555", window_title="BlueStacks",
                  force_mouse=False, idle_seconds=2.0):
@@ -99,6 +122,14 @@ class Device:
         return False
 
     def _grab(self):
+        if self.raw:
+            data = self._run(["exec-out", "screencap"])
+            if not data:
+                return None  # no answer: screenshot() reconnects
+            img = decode_raw(data)
+            if img is not None:
+                return img
+            self.raw = False
         data = self._run(["exec-out", "screencap", "-p"])
         if not data:
             return None
