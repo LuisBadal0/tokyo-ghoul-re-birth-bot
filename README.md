@@ -155,10 +155,13 @@ run `shutdown /a`.
 
 ## How it works
 
-Every second the bot takes a screenshot and goes through the rules from top
+The bot keeps taking screenshots and goes through the rules from top
 to bottom: first `data/rules.json` (screens every mode shares: battle,
 results, pop-ups), then `data/modes/<mode>.json` (finding and starting that
 mode's next quest). It acts on the first rule whose image is on screen.
+After a tap it waits `interval` seconds (1 s, plus up to 0.3 s at random) for
+the game to react; when there is nothing to tap it looks again after
+`poll_interval` (0.2 s). Both are set in `data/rules.json`.
 
 - **Story**: from another tab it taps **Story**. On the book page it moves
   with **<** / **>** to the chosen book and opens it. On the chapter map it

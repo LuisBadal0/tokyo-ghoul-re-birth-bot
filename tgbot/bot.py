@@ -27,6 +27,7 @@ import sys
 import threading
 import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 
 from . import paths
 from .common import Finished, log, shutdown_pc
@@ -121,27 +122,57 @@ def load_rules(rules_path, mode):
     return cfg
 
 
+# Image searches run side by side (OpenCV lets go of Python's lock while it
+# searches), so a screen is read in about half the time.
+_searches = ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1))
+
+
+def _search_key(spec):
+    """What makes two searches the same: the image, where, and how sure."""
+    if isinstance(spec, str):
+        return spec, None, None
+    region = spec.get("region")
+    return spec["template"], spec.get("threshold"), tuple(region) if region else None
+
+
 def match_rule(screen, rules, templates, default_thr, last_fired):
     """First rule that applies: (rule, name, (score, x, y)), "cooldown" if a
-    rule that fired recently is still on screen, or None."""
+    rule that fired recently is still on screen, or None.
+
+    Every search the rules need starts at once; the rules are then walked in
+    order, each waiting only for its own searches, so the first rule in the
+    list still wins."""
+    rules = [rule for rule in rules if rule["template"] in templates]
+    searches = {}
     for rule in rules:
-        name = rule.get("name", rule["template"])
-        if rule["template"] not in templates:
-            continue
-        if time.time() - last_fired.get(name, 0) < rule.get("cooldown", 1.5):
-            # Recently acted on this; still a known screen, so not stuck.
-            if check(screen, templates, rule, default_thr):
-                return "cooldown"
-            continue
-        hit = check(screen, templates, rule, default_thr)
-        if not hit:
-            continue
-        if any(check(screen, templates, u, default_thr) for u in rule.get("unless", [])):
-            continue
-        if any(not check(screen, templates, r, default_thr) for r in rule.get("requires", [])):
-            continue
-        return rule, name, hit
-    return None
+        for spec in [rule] + rule.get("unless", []) + rule.get("requires", []):
+            key = _search_key(spec)
+            if key not in searches:
+                searches[key] = _searches.submit(check, screen, templates, spec, default_thr)
+
+    def seen(spec):
+        return searches[_search_key(spec)].result()
+
+    try:
+        for rule in rules:
+            name = rule.get("name", rule["template"])
+            if time.time() - last_fired.get(name, 0) < rule.get("cooldown", 1.5):
+                # Recently acted on this; still a known screen, so not stuck.
+                if seen(rule):
+                    return "cooldown"
+                continue
+            hit = seen(rule)
+            if not hit:
+                continue
+            if any(seen(u) for u in rule.get("unless", [])):
+                continue
+            if any(not seen(r) for r in rule.get("requires", [])):
+                continue
+            return rule, name, hit
+        return None
+    finally:
+        for search in searches.values():
+            search.cancel()  # searches the answer did not need
 
 
 def run(args):
@@ -200,6 +231,7 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
     repeat_name, repeats = None, 0
 
     while not state["quit"]:
+        tapped = False
         if state["paused"]:
             time.sleep(0.3)
             # Time spent paused does not count towards giving up.
@@ -289,6 +321,7 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
                     x, y = rule["tap_at"]
                 jitter = rule.get("jitter", 6)
                 dev.tap(x + random.randint(-jitter, jitter), y + random.randint(-jitter, jitter))
+                tapped = True
                 log(f"{label} (score {score:.2f})")
             else:
                 repeat_name, repeats = None, 0  # e.g. in battle: the game moved on
@@ -313,10 +346,16 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
             idle = cfg.get("idle_tap")
             if idle:
                 dev.tap(*idle)
+                tapped = True
                 log(f"idle tap at {tuple(idle)}")
             last_known = time.time()
 
-        time.sleep(cfg.get("interval", 1.0) + random.uniform(0, 0.3))
+        # After a tap, give the game time to react. Otherwise look again
+        # soon, so a button is tapped shortly after it shows.
+        if tapped:
+            time.sleep(cfg.get("interval", 1.0) + random.uniform(0, 0.3))
+        else:
+            time.sleep(cfg.get("poll_interval", 0.2))
 
     return "quit"
 
