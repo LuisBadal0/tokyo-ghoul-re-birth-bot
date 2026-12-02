@@ -10,8 +10,8 @@ Plays Tokyo Ghoul: re Birth in BlueStacks for you:
 - **Territory wards**: plays a list of wards, e.g. ward #14 thirty times,
   then ward #2 fifty times, choosing the difficulty for each and moving
   between wards through **Territory → Incident**.
-- **Strike**: opens the Strike ward whose bonus multiplies the ATK of ghoul
-  allies by 1.4, sets the **Soul Bonus** to x5 and fights the **Strong**
+- **Strike**: opens the Strike ward with the highest ATK bonus (x1.4 when a
+  ward has it, else x1.2), sets the **Soul Bonus** to x5 and fights the **Strong**
   opponent, again and again until you have fewer than 5 souls, or, if you turn
   it on, buys 5 souls for 1 Kaku Gem and carries on.
 
@@ -101,7 +101,7 @@ python bot.py                            # story: the book and difficulty that a
 python bot.py --book re --story-difficulty hard   # story: Tokyo Ghoul:re on Hard
 python bot.py --wards 14:30 2:50:B       # ward 14 x30 on A, then ward 2 x50 on B
 python bot.py --mode ward                # repeat the ward whose screen is open, on A
-python bot.py --mode strike              # Strike: the x1.4 ATK ward, Soul Bonus x5, Strong opponent
+python bot.py --mode strike              # Strike: the highest ATK bonus ward, Soul Bonus x5, Strong opponent
 python bot.py --mode strike --buy-souls --max-refills 5   # ...buying souls for 1 Kaku Gem, up to 5 times
 python bot.py --runs 30 --shutdown       # stop after 30 quests, then shut the PC down
 python bot.py --test                     # print what it sees, no taps
@@ -110,7 +110,7 @@ python bot.py --help                     # every option
 
 | Option | What it does |
 |---|---|
-| `--mode strike` | Strike: the x1.4 ATK ward with the x5 Soul Bonus, until the souls run out |
+| `--mode strike` | Strike: the ward with the highest ATK bonus and the x5 Soul Bonus, until the souls run out |
 | `--buy-souls`, `--max-refills 5` | Strike: when souls run out, buy 5 for 1 Kaku Gem (only at that price), at most 5 times (0 = no limit) |
 | `--book tg` / `root-a` / `re` | story book: Tokyo Ghoul, Tokyo Ghoul √A, Tokyo Ghoul:re |
 | `--story-difficulty normal` / `hard` / `hell` | story difficulty (while one is locked, the bot plays the selected one) |
@@ -128,7 +128,7 @@ python bot.py --help                     # every option
 - Story: every episode of the chosen book is cleared on the chosen difficulty.
 - Strike: fewer than 5 souls are left for the x5 Soul Bonus (they refill over
   time) and buying is off or has reached its limit; recovering souls costs
-  more than 1 Kaku Gem; or no Strike ward gives x1.4 ATK (for example, the
+  more than 1 Kaku Gem; or no Strike ward has an ATK bonus (for example, the
   event is over).
 - Stuck for 10 minutes on screens it does not know. Each unknown screen is
   saved in `unknown/` after 60 seconds, so a rule can be added for it. Time
@@ -200,7 +200,8 @@ the game to react; when there is nothing to tap it looks again after
   next scan. The log ends with what it found.
 - **Strike**: from another tab it taps **Territory**, then **Strike**. In the
   Strike list it opens the **Details** of the row whose yellow line reads
-  "Multiplies the ATK of ghoul allies by 1.4". On the ward's screen it taps **>**
+  "Multiplies the ATK of ... allies by" with the highest multiplier: 1.4 (for
+  ghoul, human or all allies) when a row has it, else 1.2. On the ward's screen it taps **>**
   until all five Soul Bonus flames are lit, then checks the soul count reads
   x5. The flames show the bonus chosen, not the souls you have, so with fewer
   than 5 souls it stops there, before **Rematch**: the game's offer to buy
@@ -208,7 +209,7 @@ the game to react; when there is nothing to tap it looks again after
   **Commence Strike**, and picks the **Strong** opponent. After the results
   the game is back on the same ward's screen and it goes again. A ward screen
   that was already open when the bot started is left for the list, since only
-  the list shows which ward has the x1.4 bonus.
+  the list shows which ward has the best bonus.
 - **Buying souls**: with fewer than 5 souls and buying on, it presses
   **Rematch** anyway, answers **Yes** to "Recover Souls?", checks that
   "Confirm Soul Recovery" says **1 Kaku Gem**, and presses **Yes**; then

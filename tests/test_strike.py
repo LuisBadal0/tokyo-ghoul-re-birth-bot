@@ -1,4 +1,4 @@
-"""Strike mode opens the x1.4 ATK ward, plays it with the x5 Soul Bonus, and
+"""Strike mode opens the ward with the highest ATK bonus (x1.4, else x1.2), plays it with the x5 Soul Bonus, and
 stops before Rematch when fewer than 5 souls are left, so it never opens the
 offer to buy souls with Kaku gems.
 
@@ -36,12 +36,22 @@ def screen_with(name, top):
     return screen
 
 
-def strike_list(with_x14=True):
-    """The Strike list. Without x1.4, the fourth row shows the second row (x1.2)."""
+def strike_list(fourth_row=None):
+    """The Strike list: row 2 has x1.2, row 4 has x1.4. `fourth_row` (1-3)
+    puts a copy of that row in the fourth place instead."""
     screen = screen_with("strike_list.png", LIST_TOP)
-    if not with_x14:
+    if fourth_row:
         y = LIST_TOP + 1100
-        screen[y:y + 220] = screen[y - 2 * ROW_STEP:y - 2 * ROW_STEP + 220].copy()
+        src = y - (4 - fourth_row) * ROW_STEP
+        screen[y:y + 220] = screen[src:src + 220].copy()
+    return screen
+
+
+def no_bonus_list():
+    """The Strike list with no bonus line: rows 2 and 4 show row 3."""
+    screen = strike_list(fourth_row=3)
+    y = LIST_TOP + 1100 - 2 * ROW_STEP
+    screen[y:y + 220] = screen[y + ROW_STEP:y + ROW_STEP + 220].copy()
     return screen
 
 
@@ -64,10 +74,33 @@ class StrikeScreenTests(unittest.TestCase):
         self.assertEqual(x, strike.DETAILS_X)
         self.assertLess(abs(y - 1418), 15)
 
-    def test_a_list_without_x14_stops_instead_of_opening_the_x12_ward(self):
+    def test_x14_is_picked_over_an_x12_row_above_it(self):
+        change = self.strike.strike_list(strike_list())
+        self.assertIn("x1.4", change["label"])
+
+    def test_without_x14_the_x12_ward_is_opened(self):
+        change = self.strike.strike_list(strike_list(fourth_row=3))
+        x, y = change["tap_at"]
+        # Ward #21's Details button, the second row, is at about (822, 952).
+        self.assertEqual(x, strike.DETAILS_X)
+        self.assertLess(abs(y - 952), 15)
+        self.assertIn("x1.2", change["label"])
+        self.assertTrue(self.strike.entered)
+
+    def test_a_list_with_no_bonus_stops(self):
         with self.assertRaises(Finished) as done:
-            self.strike.strike_list(strike_list(with_x14=False))
+            self.strike.strike_list(no_bonus_list())
         self.assertEqual(done.exception.reason, "no_strike_ward")
+
+    def test_each_bonus_picture_matches_only_its_own_multiplier(self):
+        # Each row in turn sits in the fourth place; only the row with the
+        # picture's own multiplier matches there.
+        fourth_place = [440, LIST_TOP + 1100, 1060, LIST_TOP + 1320]
+        for name, row in (("strike_atk_1_4", 4), ("strike_atk_1_2", 2)):
+            with self.subTest(name=name):
+                hits = [strike.find(strike_list(fourth_row=r if r != 4 else None),
+                                    self.templates[name], 0.95, fourth_place) for r in (1, 2, 3, 4)]
+                self.assertEqual([h is not None for h in hits], [r == row for r in (1, 2, 3, 4)])
 
     def test_with_five_souls_it_presses_rematch(self):
         self.strike.entered = True
@@ -134,6 +167,12 @@ class StrikeLoopTests(unittest.TestCase):
         self.assertEqual(reason, "no_souls")
         self.assertEqual(len(taps), 2)
         self.assertTrue(near(taps[0], (strike.DETAILS_X, 1418), 20))
+        self.assertTrue(near(taps[1], strike.REMATCH))
+
+    def test_without_x14_it_plays_the_x12_ward(self):
+        reason, taps = play([strike_list(fourth_row=3), ward_screen(), ward_screen("strike_souls_0.png")])
+        self.assertEqual(reason, "no_souls")
+        self.assertTrue(near(taps[0], (strike.DETAILS_X, 952), 20))
         self.assertTrue(near(taps[1], strike.REMATCH))
 
     def test_out_of_souls_never_taps_rematch(self):

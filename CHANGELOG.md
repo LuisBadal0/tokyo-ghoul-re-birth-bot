@@ -10,6 +10,12 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Changed
+
+- **Strike** opens the ward with the highest ATK bonus the list shows: x1.4
+  when a ward has it, otherwise x1.2 (for ghoul, human or all allies). Before,
+  it only played an x1.4 ward and stopped when there was none.
+
 ## [1.7.1] - 2026-12-02
 
 ### Changed

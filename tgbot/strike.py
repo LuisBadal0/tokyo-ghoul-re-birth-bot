@@ -1,9 +1,10 @@
-"""Strike mode: the Strike ward that multiplies the ATK of ghoul allies by 1.4,
-played over and over with the full x5 Soul Bonus.
+"""Strike mode: the Strike ward with the highest ATK bonus, played over and
+over with the full x5 Soul Bonus.
 
 Territory > Strike lists four wards. Some rows carry a yellow line such as
-"Multiplies the ATK of ghoul allies by 1.2"; the bot opens the row whose
-line ends in 1.4. On the ward's screen it sets the Soul Bonus to five lit
+"Multiplies the ATK of ghoul allies by 1.2" (or human allies, or all allies);
+the bot opens the row whose line ends in the highest multiplier: 1.4 when a
+row has it, else 1.2. On the ward's screen it sets the Soul Bonus to five lit
 flames and presses Rematch, then Commence Strike, and picks the Strong
 opponent (modes/strike.json); after the results the game comes back to the
 same ward's screen and it goes again.
@@ -51,12 +52,21 @@ CONFIRM_NO, CONFIRM_YES = (300, 1208), (780, 1208)
 COST_REGION = [300, 760, 780, 870]  # "It will cost 1 Kaku Gem"
 
 
-def bonus_row(screen, template, threshold=0.95):
-    """y of the Details button in the row with the x1.4 ATK bonus, or None.
-    The x1.2 line scores about 0.88 against the x1.4 picture, so the threshold
+# The bonus line pictures ("...llies by 1.4"), highest multiplier first. They
+# match ghoul, human and all allies alike.
+BONUSES = (("1.4", "strike_atk_1_4"), ("1.2", "strike_atk_1_2"))
+
+
+def bonus_row(screen, templates, threshold=0.95):
+    """(multiplier, y of the Details button) of the row with the highest ATK
+    bonus, or None when no row has one. The x1.2 line scores about 0.88
+    against the x1.4 picture (and the other way round), so the threshold
     stays high."""
-    hit = find(screen, template, threshold, LIST_REGION)
-    return None if hit is None else hit[2] + DETAILS_BELOW_BONUS
+    for multiplier, name in BONUSES:
+        hit = find(screen, templates.get(name), threshold, LIST_REGION)
+        if hit is not None:
+            return multiplier, hit[2] + DETAILS_BELOW_BONUS
+    return None
 
 
 def lit_flames(screen):
@@ -91,7 +101,7 @@ class Strike:
     """
 
     def __init__(self, templates, buy_souls=False, max_refills=0):
-        self.bonus_tpl = templates.get("strike_atk_1_4")
+        self.templates = templates
         self.souls_tpl = templates.get("soul_count_5")
         self.cost_tpl = templates.get("soul_cost_1_gem")
         self.buy_souls = buy_souls
@@ -100,13 +110,13 @@ class Strike:
         self.buying = False   # Rematch was pressed to open the soul offer
         self.finish = None    # stop once back on the ward screen
         self.waits = 0        # screenshots in a row with a popup over the ward's screen
-        # Only a ward opened from the list is known to be the x1.4 one; a ward
+        # Only a ward opened from the list is known to have the best bonus; a ward
         # screen that was open when the bot started is left for the list.
         self.entered = False
         self.bonus_tries = 0
 
     def announce(self):
-        log("Strike: the ward with x1.4 ATK for ghoul allies, Soul Bonus x5, Strong opponent")
+        log("Strike: the ward with the highest ATK bonus (x1.4, else x1.2), Soul Bonus x5, Strong opponent")
         if self.buy_souls:
             limit = f"up to {self.max_refills} time{'' if self.max_refills == 1 else 's'}" if self.max_refills                 else "with no limit"
             log(f"Out of souls, it buys 5 for 1 Kaku Gem, {limit}.")
@@ -115,13 +125,14 @@ class Strike:
         return self.buy_souls and (not self.max_refills or self.refills < self.max_refills)
 
     def strike_list(self, screen):
-        y = bonus_row(screen, self.bonus_tpl)
-        if y is None:
-            log("No ward in Strike multiplies the ATK of ghoul allies by 1.4 (or the event is over). Stopping.")
+        best = bonus_row(screen, self.templates)
+        if best is None:
+            log("No ward in Strike has an ATK bonus (or the event is over). Stopping.")
             raise Finished("no_strike_ward")
+        multiplier, y = best
         self.entered = True
         self.bonus_tries = 0
-        return {"tap_at": (DETAILS_X, y), "label": "open_strike_ward (x1.4 ATK)"}
+        return {"tap_at": (DETAILS_X, y), "label": f"open_strike_ward (x{multiplier} ATK)"}
 
     def strike_ward(self, screen):
         if self.finish:
@@ -192,6 +203,8 @@ class Strike:
 
     def describe(self, screen, action):
         if action == "strike_list":
-            return f"Details of the x1.4 ATK ward at y={bonus_row(screen, self.bonus_tpl)}"
+            best = bonus_row(screen, self.templates)
+            return ("No ward with an ATK bonus" if best is None
+                    else f"Details of the x{best[0]} ATK ward at y={best[1]}")
         return (f"Soul Bonus flames lit: {lit_flames(screen)}/5, "
                 f"souls read as x5: {has_five_souls(screen, self.souls_tpl)}")
