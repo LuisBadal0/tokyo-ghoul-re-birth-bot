@@ -51,6 +51,17 @@ class AutoBattleTests(unittest.TestCase):
                 self.assertEqual(name, "in_battle")
                 self.assertFalse(rule.get("tap", True))
 
+    def test_auto_on_is_left_alone_while_its_text_shows(self):
+        # The red AUTO button blinks its text. With the text showing it looks
+        # enough like the grey one (score 0.925) that the bot used to tap it,
+        # which turned Auto off for a few seconds several times a battle.
+        screen, templates = battle_screen("battle_buttons_auto_on_text.png")
+        for mode in bot.modes():
+            with self.subTest(mode=mode):
+                rule, name, _ = first_rule(screen, templates, mode)
+                self.assertEqual(name, "in_battle")
+                self.assertFalse(rule.get("tap", True))
+
     def test_auto_button_outside_a_battle_is_not_tapped(self):
         screen, templates = battle_screen("battle_buttons_auto_off.png")
         screen[1800:, 860:] = 0  # no MENU button: not a battle screen

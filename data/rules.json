@@ -27,7 +27,8 @@
     { "name": "skip_yes",        "template": "yes_red",           "cooldown": 2 },
     { "name": "story_skip",      "template": "story_skip",        "cooldown": 3 },
     { "name": "auto_battle_on",  "template": "auto_off",          "region": [0, 1800, 260, 1920],
-      "requires": ["battle_menu"], "cooldown": 5 },
+      "requires": ["battle_menu"], "cooldown": 5, "threshold": 0.97,
+      "_comment": "Grey AUTO scores 1.00; the red one (Auto already on) with its blinking text scores 0.925" },
     { "name": "in_battle",      "template": "battle_menu",       "tap": false, "cooldown": 0 }
   ]
 }

@@ -10,6 +10,13 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- In battle the bot no longer turns Auto off. It mistook the red AUTO button
+  (Auto already on) for the grey one whenever its text blinked on, and tapped
+  it several times a battle, so the battle ran without Auto until it was
+  turned back on. Battles now stay on Auto and finish sooner.
+
 ## [1.7.0] - 2026-12-02
 
 ### Added
