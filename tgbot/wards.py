@@ -115,10 +115,12 @@ def header_of(screen):
 # Reading the number in "Ward #NN": the digits sit in fixed cells after "#",
 # in the same place whatever the number. Each cell is compared with the
 # digits of the saved headers: a digit seen before matches exactly (1.0),
-# any other scores under 0.8. So a digit that no saved ward has yet (say the
-# 6 of a first #16) is not guessed: that ward is left alone until a release
-# ships its header (python -m tgbot.capture_ward), and the digit is known
-# from then on.
+# any other scores under 0.8.
+#
+# The saved headers show every digit, 0 to 9 (#16 brought the 6, #5 the 5),
+# so any ward number can be read. A digit may sit a pixel off in its cell, so
+# it is compared sliding up to 2 pixels: the right digit still scores 1.0, two
+# different ones 0.82 at most.
 DIGIT_X, DIGIT_W, DIGIT_H = 120, 21, 36  # first cell inside the header; cell size
 SAME_DIGIT = 0.93
 
@@ -149,17 +151,26 @@ def digit_library(headers):
     return library
 
 
+def _glyph(cell, pad=2):
+    """The digit's own outline in its cell, with `pad` pixels around it: compared
+    against a cell it may slide that much, so a digit drawn a pixel off still fits."""
+    ys, xs = np.nonzero(cell > 32)
+    if not ys.size:
+        return cell
+    return cell[max(0, ys.min() - pad):ys.max() + 1 + pad, max(0, xs.min() - pad):xs.max() + 1 + pad]
+
+
 def read_number(header, headers):
-    """The ward number in a "Ward #NN" header, or None when a digit is not
-    one the saved headers show."""
-    library = digit_library(headers)
+    """The ward number in a "Ward #NN" header, or None when a cell is not
+    clearly one of the saved digits."""
+    library = {d: [_glyph(c) for c in pictures] for d, pictures in digit_library(headers).items()}
     cells = _cells(header)
     if not cells or not library:
         return None
     digits = ""
     for cell in cells:
-        scores = {d: max(float(cv2.matchTemplate(cell, c, cv2.TM_CCOEFF_NORMED)[0, 0]) for c in seen)
-                  for d, seen in library.items()}
+        scores = {d: max(float(cv2.matchTemplate(cell, c, cv2.TM_CCOEFF_NORMED).max()) for c in pictures)
+                  for d, pictures in library.items()}
         best = max(scores, key=scores.get)
         if scores[best] < SAME_DIGIT:
             return None
