@@ -23,6 +23,12 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   after the event.
 - What is updated is saved next to the app and kept across updates.
 
+### Removed
+
+- Ward names can no longer be edited on the cards: each card shows the ward's
+  name in the game, which the bot keeps up to date. Names you gave wards
+  before are no longer shown.
+
 ## [1.6.0] - 2026-12-01
 
 ### Added

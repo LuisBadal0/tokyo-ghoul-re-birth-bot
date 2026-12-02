@@ -1,5 +1,5 @@
-"""The shipped rules, images and ward names load, and your renamed wards
-survive an update. Offline: no BlueStacks or game needed."""
+"""The shipped rules, images and ward names load. Offline: no BlueStacks or
+game needed."""
 import json
 import os
 import tempfile
@@ -53,24 +53,6 @@ class WardOrderTests(unittest.TestCase):
     def test_the_shipped_wards_are_all_listed_once(self):
         shipped = wards._read(paths.WARD_INFO)
         self.assertEqual(sorted(wards.by_colour(shipped)), sorted(shipped))
-
-
-class RenamedWardsTests(unittest.TestCase):
-    def test_your_names_are_kept_and_new_wards_still_appear(self):
-        with tempfile.TemporaryDirectory() as folder:
-            mine = os.path.join(folder, "data", "wards", "wards.json")
-            shipped = wards._read(paths.WARD_INFO)
-            first = sorted(shipped)[0]
-            with mock.patch.object(paths, "USER_WARD_INFO", mine):
-                os.makedirs(os.path.dirname(mine))
-                with open(mine, "w", encoding="utf-8") as f:
-                    json.dump({str(first): {"name": "My ward"}, "999": {"name": "Gone ward"}}, f)
-                info = wards.load_info()
-                self.assertEqual(info[first]["name"], "My ward")
-                self.assertNotIn(999, info)  # only wards the app ships are listed
-                self.assertEqual(set(info), set(shipped))
-                wards.save_info(info)  # saving goes to your file, not the shipped one
-                self.assertEqual(wards._read(mine)[first]["name"], "My ward")
 
 
 if __name__ == "__main__":
