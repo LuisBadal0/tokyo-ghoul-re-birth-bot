@@ -487,14 +487,14 @@ class App(tk.Tk):
         for v in (self.story_runs, self.book, self.story_diff):
             v.trace_add("write", lambda *a: self.update_summary())
 
-        # Strike: the x1.4 ATK ward with the x5 Soul Bonus, and a run limit.
+        # Strike: the ward with the highest ATK bonus, with the x5 Soul Bonus, and a run limit.
         self.strike_panel = tk.Frame(self.body, bg=ui.CARD, highlightthickness=1, highlightbackground=ui.BORDER)
         box = tk.Frame(self.strike_panel, bg=ui.CARD)
         box.pack(fill="x", padx=24, pady=22)
         tk.Label(box, text="Strike", bg=ui.CARD, fg=ui.TEXT, font=ui.font(15, "bold")).pack(anchor="w")
         tk.Label(box, bg=ui.CARD, fg=ui.MUTED, font=ui.font(10), justify="left", wraplength=780,
                  text="The bot opens Territory > Strike from any screen with the bottom menu, picks the ward that "
-                      "multiplies the ATK of ghoul allies by 1.4, sets the Soul Bonus to x5 and fights the Strong "
+                      "with the highest ATK bonus (x1.4, else x1.2), sets the Soul Bonus to x5 and fights the Strong "
                       "opponent, again and again. Each run uses 5 souls: when fewer are left it stops, unless "
                       "buying souls is on below.").pack(anchor="w", pady=(6, 18))
         row = tk.Frame(box, bg=ui.CARD)
@@ -1272,7 +1272,7 @@ class App(tk.Tk):
             "story_done": ("finished", "Finished: the story is caught up"),
             "scan_done": ("finished", "Finished: every ward in the Incident list is checked"),
             "no_souls": ("finished", "Finished: fewer than 5 souls left"),
-            "no_strike_ward": ("error", "Stopped: no Strike ward gives x1.4 ATK"),
+            "no_strike_ward": ("error", "Stopped: no Strike ward has an ATK bonus"),
             "stuck": ("error", "Stopped: stuck on a screen it does not know"),
             "error": ("error", "Stopped: the emulator stopped answering"),
             "stop_rule": ("error", "Stopped: a stop rule was hit"),
@@ -1330,7 +1330,7 @@ class App(tk.Tk):
         elif msg.startswith("Playing "):
             self.now_lbl.configure(text=msg)
         elif msg.startswith("Strike: "):
-            self.now_lbl.configure(text="Strike  ·  x1.4 ATK ward  ·  Soul Bonus x5")
+            self.now_lbl.configure(text="Strike  ·  highest ATK bonus ward  ·  Soul Bonus x5")
         elif msg.startswith("Quests cleared this session:"):
             self._set_count(self.count_base + int(msg.split(":")[1]))
         elif msg.startswith("Paused"):

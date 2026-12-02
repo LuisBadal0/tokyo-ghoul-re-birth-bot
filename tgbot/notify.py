@@ -94,7 +94,7 @@ MESSAGES = {
     "no_souls": ("Tokyo Ghoul bot finished",
                  "Fewer than 5 souls left for the x5 Soul Bonus (see the log for any souls bought)."),
     "no_strike_ward": ("Tokyo Ghoul bot stopped",
-                       "No Strike ward multiplies the ATK of ghoul allies by 1.4, or the event is over."),
+                       "No Strike ward has an ATK bonus, or the event is over."),
     "setup_error": ("Tokyo Ghoul bot could not start", "Check that BlueStacks is open with the game."),
     "error": ("Tokyo Ghoul bot stopped", "The emulator stopped answering."),
     "stop_rule": ("Tokyo Ghoul bot stopped", "A stop rule was hit. The screen is saved in unknown/."),

@@ -8,7 +8,7 @@ template is on screen. Rules whose template image is missing are skipped.
     python bot.py --book re --story-difficulty hard   story: Tokyo Ghoul:re on Hard
     python bot.py --wards 14:30 2:50:B                ward 14 x30 on A, then ward 2 x50 on B
     python bot.py --mode ward                         repeat the open Territory ward on A
-    python bot.py --mode strike                       Strike: the x1.4 ATK ward, Soul Bonus x5, again and again
+    python bot.py --mode strike                       Strike: the highest ATK bonus ward, Soul Bonus x5, again and again
     python bot.py --mode strike --buy-souls --max-refills 5   ...and buy souls with 1 Kaku Gem, up to 5 times
     python bot.py --mode scan                         open every ward, update the ones the game changed or added
     python bot.py --runs 30 --shutdown                stop after 30 quests, then turn the PC off
