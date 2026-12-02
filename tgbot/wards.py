@@ -8,7 +8,8 @@ there (even for wards hidden in the app) so look-alikes such as #3 and #8
 are told apart.
 
 data/wards/wards.json holds what each ward is ("Purple Kagune Ward", ...);
-the app lists only the wards in it, grouped by the colour in that name.
+the app lists only the wards in it: colour wards by the colour in that name,
+then Gold Ward, Common Front and Growth Ward, then any other (by_colour).
 Wards the bot updated from the game (a scan, tgbot/scan.py, or a run, below)
 are added to it, and their pictures win over the shipped ones.
 
@@ -76,18 +77,27 @@ COLOURS = ("red", "yellow", "green", "blue", "purple")
 KINDS = ("kagune", "quinque")
 
 
+SPECIAL = ("Gold Ward", "Common Front", "Growth Ward")  # listed after the colour wards, in this order
+
+
 def by_colour(numbers):
-    """Ward numbers in the order the app lists them: by colour (red, yellow,
-    green, blue, purple), Kagune before Quinque, then the wards without a
-    colour (Growth, Gold, Common Front) by number."""
+    """Ward numbers in the order the app lists them: the colour wards (red,
+    yellow, green, blue, purple; Kagune before Quinque), then Gold Ward,
+    Common Front and Growth Ward, then every other ward (events, new kinds)
+    by number."""
     shipped = game_info()
 
     def key(n):
         info = shipped.get(n)
-        words = str(info.get("name", "") if isinstance(info, dict) else "").lower().split()
-        colour = next((COLOURS.index(w) for w in words if w in COLOURS), len(COLOURS))
-        kind = next((KINDS.index(w) for w in words if w in KINDS), len(KINDS))
-        return colour, kind, n
+        name = str(info.get("name", "") if isinstance(info, dict) else "")
+        words = name.lower().split()
+        colour = next((COLOURS.index(w) for w in words if w in COLOURS), None)
+        kind = next((KINDS.index(w) for w in words if w in KINDS), None)
+        if colour is not None and kind is not None:
+            return 0, colour, kind, n
+        if name in SPECIAL:
+            return 1, SPECIAL.index(name), 0, n
+        return 2, 0, 0, n
 
     return sorted(numbers, key=key)
 
