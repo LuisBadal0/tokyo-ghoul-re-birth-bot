@@ -1,5 +1,6 @@
 {
   "interval": 1.0,
+  "poll_interval": 0.2,
   "threshold": 0.9,
   "unknown_after_seconds": 60,
   "give_up_after_minutes": 10,

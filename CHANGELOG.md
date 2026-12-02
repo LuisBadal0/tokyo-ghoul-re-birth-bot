@@ -10,6 +10,12 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Changed
+
+- The bot reads the screen about twice as fast and looks again soon after
+  each screen, so it taps a button shortly after it shows instead of after a
+  wait of up to 3 seconds.
+
 ## [1.7.0] - 2026-12-02
 
 ### Added
