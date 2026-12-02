@@ -228,8 +228,8 @@ numbers too.
 
 The bot reads a ward number by comparing its digits with the "Ward #NN"
 headers it already has, so it never guesses a digit it has not seen. No ward
-has had a 5 or a 6 so far: the first one is left alone (its screen saved in
-`unknown/`) until a release adds it. A ward an event took over (such as
+has had a 6 so far: the first one is left alone (its screen saved in
+`unknown/`) until a release ships its header and label. A ward an event took over (such as
 "One Who Devours") becomes that event's ward, banner and all, until a scan
 finds it is a normal ward again. To name a new event, add its banner to
 `data/wards/events` as `<Event name> - <subtitle>.png` (`-` stands for `:`).
@@ -240,11 +240,12 @@ the wards the app ships.
 
 For developers, from the source folder: `python bot.py --mode scan` runs a
 scan, and it (or a run) writes to the project's own `data/wards`, to commit.
-For a ward the bot cannot add alone, such as the first with a 5,
-`python -m tgbot.capture_ward 24 --name "Red Quinque Ward" --reward "weapon mods"`
-on the ward's screen, then `python -m tgbot.capture_ward 24` on the Incident
+For a ward the bot cannot add alone, such as the first with a 6,
+`python -m tgbot.capture_ward 26 --name "Red Quinque Ward" --reward "weapon mods"`
+on the ward's screen, then `python -m tgbot.capture_ward 26` on the Incident
 list (with the new row next to a known one), saves its header, banner, label
-and name; commit them and rebuild. `--force` saves a banner that looks wrong;
+and name. Commit only its header and label (as for #5) and rebuild: scans add
+the name and banner from the game, so the shipped wards never disagree. `--force` saves a banner that looks wrong;
 `--screen shot.png` reads a saved screenshot instead of the emulator.
 
 ### Teaching it a new button

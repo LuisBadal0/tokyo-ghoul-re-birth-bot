@@ -23,6 +23,11 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   after the event.
 - What is updated is saved next to the app and kept across updates.
 
+### Fixed
+
+- Ward #5 is recognised: **Update wards** adds it (it is the last row of the
+  Incident list), and a run queued for #8 no longer opens #5 by mistake.
+
 ### Removed
 
 - Ward names can no longer be edited on the cards: each card shows the ward's

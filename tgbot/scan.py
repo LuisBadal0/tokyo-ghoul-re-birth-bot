@@ -16,7 +16,7 @@ the scan follows them. An event's banner (no ward title) makes the ward that
 event's ("One Who Devours: Toka", from data/wards/events, or "Event Ward").
 It leaves a ward alone when its banner cannot be read, and when it cannot read
 the number: a digit no saved ward
-shows yet (the first ward with a 5, say) is never guessed. Such wards are
+shows yet (the first ward with a 6, say) is never guessed. Such wards are
 named in the summary. Every change is made only
 when two screenshots in a row agree. Wards with no active incident are not in
 the list, so they are not checked.

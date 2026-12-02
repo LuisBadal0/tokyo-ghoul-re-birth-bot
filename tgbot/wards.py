@@ -116,7 +116,7 @@ def header_of(screen):
 # in the same place whatever the number. Each cell is compared with the
 # digits of the saved headers: a digit seen before matches exactly (1.0),
 # any other scores under 0.8. So a digit that no saved ward has yet (say the
-# 5 of a first #15) is not guessed: that ward is left alone until a release
+# 6 of a first #16) is not guessed: that ward is left alone until a release
 # ships its header (python -m tgbot.capture_ward), and the digit is known
 # from then on.
 DIGIT_X, DIGIT_W, DIGIT_H = 120, 21, 36  # first cell inside the header; cell size
