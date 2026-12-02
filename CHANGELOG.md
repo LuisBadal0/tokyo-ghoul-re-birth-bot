@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-02
+
 ### Added
 
 - The bot keeps up with the game's wards. When a ward it plays has become
