@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-02
+
 ### Changed
 
 - **Strike** opens the ward with the highest ATK bonus the list shows: x1.4
