@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-02
+
 ### Changed
 
 - The bot reads the screen about twice as fast and looks again soon after
