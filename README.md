@@ -191,7 +191,10 @@ mode's next quest). It acts on the first rule whose image is on screen.
   the game reshuffled, and a ward an event took over is named after the event
   ("One Who Devours: Toka", from the event banners in `data/wards/events`, or
   "Event Ward" for one it has no picture of); once the event ends, the next
-  scan finds the ward again. The log ends with what it found.
+  scan finds the ward again. Once it has read the list to the end, it removes
+  the wards the list no longer shows (a scan stopped halfway removes none);
+  their pictures are kept, so a ward that comes back is added again by the
+  next scan. The log ends with what it found.
 - **Strike**: from another tab it taps **Territory**, then **Strike**. In the
   Strike list it opens the **Details** of the row whose yellow line reads
   "Multiplies the ATK of ghoul allies by 1.4". On the ward's screen it taps **>**

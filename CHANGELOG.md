@@ -21,6 +21,9 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   what it found. A ward an event took over gets the event's banner and name,
   such as "One Who Devours: Toka", and goes back to normal at the next scan
   after the event.
+- **Update wards** also removes the wards the game no longer has: after
+  reading the whole Incident list, the wards it no longer shows leave the
+  ward list. A ward that comes back is added again by the next scan.
 - What is updated is saved next to the app and kept across updates.
 
 ### Fixed

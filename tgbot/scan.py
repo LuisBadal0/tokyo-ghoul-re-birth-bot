@@ -17,8 +17,12 @@ event's ("One Who Devours: Toka", from data/wards/events, or "Event Ward").
 It leaves a ward alone when its banner cannot be read, and when it cannot read
 the number (the saved headers hold every digit, so that means a header it
 does not recognise; it is never guessed). Such wards are named in the summary. Every change is made only
-when two screenshots in a row agree. Wards with no active incident are not in
-the list, so they are not checked.
+when two screenshots in a row agree.
+
+Once the list has been read to its end, the wards it no longer shows are
+removed from the app's list (capture_ward.forget). Their pictures stay, so
+they are still told apart, and a ward that comes back is added again by the
+next scan. A scan that never reached the end of the list removes nothing.
 """
 import time
 
@@ -44,6 +48,8 @@ class Scan:
         self.where = None     # where a known label sits in a row, to cut a new one the same way
         self.reads = TwoReads()
         self.updated, self.added, self.left = [], [], []
+        self.listed = set()   # every ward recognised in the list, opened or not
+        self.removed = 0
         self._reload()
 
     def _reload(self):
@@ -62,6 +68,7 @@ class Scan:
         for _ in range(MAX_SCROLLS):
             screen = dev.screenshot()
             rows = list_rows(screen, self.details_tpl, self.labels)
+            self.listed.update(ward for _, ward, _ in rows if ward is not None)
             self.where = next((where for _, ward, where in rows if ward is not None), self.where)
             for dy, ward, _ in rows:
                 if ward is not None and ward not in self.seen:
@@ -74,13 +81,22 @@ class Scan:
                         return {"tap_at": (DETAILS_X, dy), "label": "scan_open_new_ward"}
             shown = [ward for _, ward, _ in rows]
             if shown == last:
-                break  # the end of the list
+                self._finish(reached_end=True)  # the end of the list
             last = shown
             dev.swipe(540, 1200, 540, 900, 1500)  # slow drag, about one row
             time.sleep(1.2)
-        self._finish()
+        self._finish(reached_end=False)
 
-    def _finish(self):
+    def _finish(self, reached_end):
+        # Wards the list no longer shows are gone from the game. Only after
+        # reading the list to its end: a scan cut short proves nothing.
+        missing = sorted(set(self.info) - self.seen - self.listed)
+        if missing and reached_end:
+            for n in missing:
+                forget(n)
+                log(f"Removed ward #{n} ({self.info[n].get('name', 'unnamed')}): "
+                    "it is no longer in the Incident list.")
+            self.removed = len(missing)
         notes = [f"{len(self.seen)} ward{'' if len(self.seen) == 1 else 's'} looked at"]
         if self.updated:
             notes.append("updated: " + ", ".join(self.updated))
@@ -88,12 +104,13 @@ class Scan:
             notes.append("added: " + ", ".join(self.added))
         if self.left:
             notes.append("left as they are: " + ", ".join(self.left))
-        if not self.updated and not self.added:
+        if self.removed:
+            notes.append(f"removed: {self.removed} ward{'' if self.removed == 1 else 's'} no longer in the list")
+        if not self.updated and not self.added and not self.removed:
             notes.append("nothing changed")
         log("Scan done: " + "; ".join(notes) + ".")
-        missing = sorted(set(self.info) - self.seen)
-        if missing:
-            log("Not in the Incident list (no active incident), so not checked: "
+        if missing and not reached_end:
+            log("The end of the Incident list was not reached, so no ward is removed. Not seen: "
                 + ", ".join(f"#{n}" for n in missing) + ".")
         raise Finished("scan_done")
 
@@ -180,6 +197,11 @@ class Scan:
         if action == "scan_ward":
             return f"ward #{read_number(header_of(screen), self.headers)} (read from its header)"
         return f"rows in the list: {[ward for _, ward, _ in list_rows(screen, self.details_tpl, self.labels)]}"
+
+
+def forget(number):
+    from .capture_ward import forget as leave_out
+    leave_out(number)
 
 
 def learn_label(number, label):

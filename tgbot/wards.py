@@ -48,12 +48,14 @@ def _read(path):
 
 def game_info():
     """{ward number: {"name": ..., "reward": ...}}: what each ward is in the
-    game. The shipped wards, with the ones you captured from the game added
-    or put in their place."""
+    game. The shipped wards, with the ones the bot updated from the game added
+    or put in their place, and the ones a scan found gone left out."""
     info = _read(paths.WARD_INFO)
     if not paths.same(paths.USER_WARDS, paths.WARDS):  # from source, wards.json itself is updated
         for n, captured in _read(paths.USER_WARD_CAPTURED).items():
-            if isinstance(captured, dict) and captured.get("name"):
+            if isinstance(captured, dict) and captured.get("gone"):
+                info.pop(n, None)  # a scan found it is no longer in the game
+            elif isinstance(captured, dict) and captured.get("name"):
                 info[n] = dict(info.get(n, {}), **captured)
     return info
 

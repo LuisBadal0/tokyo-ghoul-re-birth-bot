@@ -627,8 +627,13 @@ class App(tk.Tk):
     # ---------- updating a ward ----------
     def reload_wards(self, ward):
         """After the bot updated `ward`: its card shows what it is now (a new
-        ward gets a card) and it is no longer marked CHANGED."""
+        ward gets a card, a ward gone from the game loses its card) and it is
+        no longer marked CHANGED."""
         self.info = wards.load_info()
+        for n in [n for n in self.cards if n not in self.info]:
+            self.cards.pop(n).destroy()
+            if n in self.order:
+                self.order.remove(n)
         for n, info in self.info.items():
             if n in self.cards:
                 self.cards[n].set_info(info)
@@ -1344,7 +1349,7 @@ class App(tk.Tk):
             self._set_shutdown_pending(True)
         elif msg.startswith("Pause/Resume is not available"):
             self.pause_btn.set_enabled(False)
-        elif re.match(r"(Updated|Added) ward #\d+: ", msg):
+        elif re.match(r"(Updated|Added|Removed) ward #\d+", msg):
             # The bot saved what the game changed: show it on the cards now.
             self.reload_wards(int(re.search(r"#(\d+)", msg).group(1)))
         elif re.match(r"Ward #(\d+) is no longer the ", msg):
