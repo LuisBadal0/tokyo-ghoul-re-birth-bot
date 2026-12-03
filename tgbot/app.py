@@ -15,9 +15,10 @@ import tkinter as tk
 import webbrowser
 from tkinter import messagebox, ttk
 
-from . import __version__, paths, release_notes, ui, updater, wards
+from . import __version__, pacing, paths, release_notes, ui, updater, wards
 from .banner import banner_path
 from .common import NO_WINDOW, cancel_shutdown, run_hidden, shutdown_pc
+from .human import HumanWindow
 from .notify import notify_stop
 from .story import BOOKS
 
@@ -296,7 +297,7 @@ class App(tk.Tk):
         self.buy_souls = tk.BooleanVar(value=False)
         self.max_refills = tk.StringVar(value="5")
         self.shutdown = tk.BooleanVar()
-        self.breaks = tk.BooleanVar(value=True)  # play at a person's pace (bot --breaks)
+        self.human = pacing.normalise({})  # how the bot plays at a person's pace (tgbot/human.py)
         self.delay = tk.StringVar(value="60")
         self.total = 0  # quests this run will play (0 = open-ended)
         self.stop_reason = None
@@ -527,10 +528,11 @@ class App(tk.Tk):
         foot = tk.Frame(self, bg=ui.BG)
         foot.pack(side="bottom", fill="x", padx=24, pady=(0, 12))
         # Shuts down when the bot stops by itself: done, stuck or an error.
-        breaks = ui.Toggle(foot, "Take breaks", self.breaks, bg=ui.BG)
-        breaks.pack(side="left", padx=(0, 14))
-        ui.Tooltip(breaks, "Play at a person's pace: wait a little longer now and then, and take "
-                           "a 3-10 minute break every 12-25 quests. Applies from the next Start.")
+        self.human_btn = ui.Button(foot, self._human_text(), self._open_human, kind="ghost", size=10,
+                                   padx=12, pady=6)
+        self.human_btn.pack(side="left", padx=(0, 16))
+        ui.Tooltip(self.human_btn, "Human-like behaviour: longer waits now and then, breaks, tap spread "
+                                   "and a time limit")
         ui.Toggle(foot, "Shut down the PC when it stops", self.shutdown, bg=ui.BG).pack(side="left")
         tk.Label(foot, text="after", bg=ui.BG, fg=ui.MUTED, font=ui.font(10)).pack(side="left", padx=(12, 6))
         ui.Stepper(foot, self.delay, lo=10, hi=3600, step=10).pack(side="left")
@@ -1030,7 +1032,9 @@ class App(tk.Tk):
         diff = s.get("story_difficulty")
         self.story_diff.set(diff if diff in ("normal", "hard", "hell") else "normal")
         self.shutdown.set(s.get("shutdown", False))
-        self.breaks.set(bool(s.get("breaks", True)))
+        self.human = pacing.normalise(s.get("human", {}))
+        if hasattr(self, "human_btn"):
+            self.human_btn.configure(text=self._human_text())
         self.delay.set(str(s.get("delay", 60)))
         self.seen_version = s.get("seen_version")
         self.log_folded.set(bool(s.get("activity_folded", False)))
@@ -1049,7 +1053,7 @@ class App(tk.Tk):
             "story_book": self.book.get(), "story_difficulty": self.story_diff.get(),
             "strike_runs": self._strike_runs(),
             "strike_buy_souls": self.buy_souls.get(), "strike_max_refills": self._max_refills(),
-            "shutdown": self.shutdown.get(), "delay": self._delay(), "breaks": self.breaks.get(),
+            "shutdown": self.shutdown.get(), "delay": self._delay(), "human": self.human,
             "order": self.order, "seen_version": self.seen_version,
             "activity_folded": self.log_folded.get(),
             "wards": {str(n): {"runs": c.runs_value(), "diff": c.diff.get()} for n, c in self.cards.items()},
@@ -1060,6 +1064,16 @@ class App(tk.Tk):
                 json.dump(data, f, indent=2)
         except OSError:
             pass  # e.g. the exe sits in a folder you cannot write to: it still runs
+
+    def _human_text(self):
+        return "Human-like: " + ("On" if self.human["on"] else "Off")
+
+    def _open_human(self):
+        def saved(values):
+            self.human = values
+            self.human_btn.configure(text=self._human_text())
+            self._store()
+        HumanWindow(self, self.human, saved)
 
     def _delay(self):
         try:
@@ -1097,8 +1111,7 @@ class App(tk.Tk):
             self.run_pos = self.run_queue.index(todo[0])
             self.total = sum(q["runs"] for q in self.run_queue)
             self.count_base = sum(q["done"] for q in self.run_queue)
-        if self.breaks.get():
-            cmd += ["--breaks"]
+        cmd += pacing.bot_args(self.human)
         if self.shutdown.get():
             cmd += ["--shutdown", "--shutdown-delay", str(self._delay())]
         return cmd
@@ -1277,6 +1290,7 @@ class App(tk.Tk):
             self._after_crash(f"The bot process ended unexpectedly (exit code {code}).")
         state, text = {
             "runs": ("finished", "Finished: every quest in the queue is done"),
+            "time_limit": ("finished", "Finished: played as long as Human-like behaviour allows"),
             "story_done": ("finished", "Finished: the story is caught up"),
             "scan_done": ("finished", "Finished: every ward in the Incident list is checked"),
             "no_souls": ("finished", "Finished: fewer than 5 souls left"),

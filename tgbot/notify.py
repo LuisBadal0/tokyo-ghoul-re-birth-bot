@@ -83,6 +83,7 @@ def notify(title, message):
 MESSAGES = {
     "runs": ("Tokyo Ghoul bot finished", "Every quest in the queue is done."),
     "story_done": ("Tokyo Ghoul bot finished", "The story is caught up."),
+    "time_limit": ("Tokyo Ghoul bot finished", "It played as long as Human-like behaviour allows."),
     "scan_done": ("Tokyo Ghoul bot finished", "The ward scan is done. The log says what changed."),
     "stuck": ("Tokyo Ghoul bot stopped",
               "Stuck on a screen it does not know, or one where tapping does nothing. "

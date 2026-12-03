@@ -12,7 +12,8 @@ template is on screen. Rules whose template image is missing are skipped.
     python bot.py --mode strike --buy-souls --max-refills 5   ...and buy souls with 1 Kaku Gem, up to 5 times
     python bot.py --mode scan                         open every ward, update the ones the game changed or added
     python bot.py --runs 30 --shutdown                stop after 30 quests, then turn the PC off
-    python bot.py --wards 14:30 --breaks              ...pausing now and then, and a few minutes' break every 12-25 quests
+    python bot.py --wards 14:30 --break-every 12-25 --break-minutes 3-10 --pause-chance 10 --max-hours 3
+                                                      ...like a person: longer waits now and then, breaks, at most 3 hours
     python bot.py --test                              show what it sees once, without tapping
 
 Hotkeys while it runs:  F8 pause / resume,  F10 quit  (Ctrl+C also quits).
@@ -34,6 +35,7 @@ from . import paths
 from .common import Finished, log, shutdown_pc
 from .device import Device
 from .notify import notify_stop
+from . import pacing as pace
 from .pacing import Pacing
 from .scan import Scan
 from .story import BOOKS, Story
@@ -204,8 +206,8 @@ def run(args):
         if args.shutdown:
             print("The PC will shut down when the bot stops by itself or because of an error "
                   "(not when you press F10).")
-        if getattr(args, "breaks", False):
-            print("Breaks are on: the bot takes a few minutes' break every 12 to 25 quests.")
+        if describe_pace(args):
+            print(describe_pace(args))
         print("Running. F8 = pause/resume, F10 or Ctrl+C = quit.", flush=True)
         {"story": story, "strike": strike, "scan": scan}.get(args.mode, wards).announce()
 
@@ -243,7 +245,9 @@ def take_break(seconds):
 
 
 def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=None):
-    pacing = Pacing(getattr(args, "breaks", False))
+    pacing = Pacing.from_args(args)
+    spread = getattr(args, "tap_spread", None)
+    spread = pace.TAP_SPREAD if spread is None else spread
     default_thr = cfg.get("threshold", 0.85)
     stuck_after = cfg.get("unknown_after_seconds", 45)
     give_up_after = cfg.get("give_up_after_minutes", 10) * 60
@@ -348,7 +352,7 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
                     return "stuck"
                 if "tap_at" in rule:
                     x, y = rule["tap_at"]
-                jitter = rule.get("jitter", 6)
+                jitter = rule.get("jitter", spread)
                 dev.tap(x + random.randint(-jitter, jitter), y + random.randint(-jitter, jitter))
                 tapped = True
                 log(f"{label} (score {score:.2f})")
@@ -364,6 +368,10 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
                 cleared += 1
                 log(f"Quests cleared this session: {cleared}")
                 {"story": story, "strike": strike}.get(args.mode, wards).cleared(cleared, args.runs)
+                if pacing.time_up() and not _last_quest(args, wards, cleared):
+                    hours = args.max_hours
+                    log(f"Played for {hours:g} hour{'' if hours == 1 else 's'}, the limit you set. Stopping.")
+                    return "time_limit"
                 rest = pacing.cleared(last=_last_quest(args, wards, cleared))
                 if rest:
                     take_break(rest)
@@ -394,6 +402,28 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
     return "quit"
 
 
+def _range(text):
+    try:
+        return pace.parse_range(text)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e))
+
+
+def describe_pace(args):
+    """What the human-like options ask for, for the start of the log (or "")."""
+    parts = []
+    if getattr(args, "pause_chance", 0):
+        parts.append(f"{args.pause_chance}% of taps wait up to {args.pause_max} s longer")
+    if getattr(args, "break_every", None) and getattr(args, "break_minutes", None):
+        (q1, q2), (m1, m2) = args.break_every, args.break_minutes
+        parts.append(f"a {m1}-{m2} minute break every {q1}-{q2} quests")
+    if getattr(args, "tap_spread", None) is not None:
+        parts.append(f"taps up to {args.tap_spread} px from a button's centre")
+    if getattr(args, "max_hours", 0):
+        parts.append(f"stop after {args.max_hours:g} h")
+    return "Human-like: " + ", ".join(parts) + "." if parts else ""
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="bot.py", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -421,9 +451,20 @@ def main(argv=None):
                         "stuck, emulator gone, or an error); not when you quit with F10 / Ctrl+C")
     p.add_argument("--shutdown-delay", type=int, default=60,
                    help="seconds before the shutdown, to give you time to cancel (default 60)")
-    p.add_argument("--breaks", action="store_true",
-                   help="play at a person's pace: now and then wait a little longer after a tap, and take "
-                        "a 3-10 minute break every 12-25 cleared quests")
+    p.add_argument("--pause-chance", type=int, default=0, metavar="PERCENT",
+                   help="like a person: this share of taps waits longer (0-100, default 0)")
+    p.add_argument("--pause-max", type=int, default=3, metavar="SECONDS",
+                   help="with --pause-chance: wait 0.5 s up to this many seconds more (default 3)")
+    p.add_argument("--break-every", type=_range, metavar="QUESTS",
+                   help="like a person: take a break after this many cleared quests, e.g. 12-25 "
+                        "(drawn again each time); needs --break-minutes")
+    p.add_argument("--break-minutes", type=_range, metavar="MINUTES",
+                   help="with --break-every: how long a break lasts, e.g. 3-10")
+    p.add_argument("--tap-spread", type=int, choices=range(0, pace.MAX_TAP_SPREAD + 1), metavar="PIXELS",
+                   help=f"taps land up to this far from a button's centre (0-{pace.MAX_TAP_SPREAD}, "
+                        f"default {pace.TAP_SPREAD})")
+    p.add_argument("--max-hours", type=float, default=0, metavar="HOURS",
+                   help="stop after playing this long, once the quest in play is cleared (0 = no limit)")
     p.add_argument("--control", action="store_true",
                    help="read pause / resume commands from stdin (used by the app)")
     p.add_argument("--no-notify", action="store_true",

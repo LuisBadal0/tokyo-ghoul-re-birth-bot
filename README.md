@@ -86,13 +86,23 @@ Double-click **`TokyoGhoulBot.exe`** (or run `python app.py` from the source).
    **Start** with the same wards in the same order asks whether to continue
    from there or start over. Finishing the whole queue clears it.
 
-**Take breaks** (on unless you turn it off) makes the bot play at a person's
-pace: now and then it waits a little longer after a tap, and every 12 to 25
-cleared quests it takes a 3 to 10 minute break (the line under the title
-says until when). A break comes only after a cleared quest, never mid-battle
-and never after the last one. **Pause** holds a break's clock; **Stop** ends it.
-Using a bot can break the game's terms of service whatever its pace: breaks
-make it look less like one, they do not make it allowed.
+**Human-like: On** (next to the shutdown switch) opens **Human-like
+behaviour**, which makes the bot play at a person's pace. **Play like a
+person** turns all of it on or off; each part is set on its own:
+
+- **Longer waits**: a share of taps (10%) waits 0.5 s up to a few seconds
+  (3) more.
+- **Breaks**: every 12 to 25 cleared quests, a 3 to 10 minute break. The
+  line under the title says until when; **Pause** holds a break's clock and
+  **Stop** ends it.
+- **Tap spread**: taps land up to 6 px from a button's centre.
+- **Time limit**: stop after so many hours of play (0, no limit, unless you
+  set one). A ward queue continues from there on the next Start.
+
+Numbers in a range are drawn again each time. Breaks and the time limit come
+only after a cleared quest, never mid-battle. Changes apply from the next
+Start. Using a bot can break the game's terms of service whatever its pace:
+this makes it look less like one, it does not make it allowed.
 
 Each card shows the ward's name in the game; when the game changes a ward,
 the bot updates it (see below). Turn on **Shut down the PC when it
@@ -112,7 +122,8 @@ python bot.py --mode ward                # repeat the ward whose screen is open,
 python bot.py --mode strike              # Strike: the highest ATK bonus ward, Soul Bonus x5, Strong opponent
 python bot.py --mode strike --buy-souls --max-refills 5   # ...buying souls for 1 Kaku Gem, up to 5 times
 python bot.py --runs 30 --shutdown       # stop after 30 quests, then shut the PC down
-python bot.py --wards 14:30 --breaks     # ...at a person's pace, with a few minutes' break now and then
+python bot.py --wards 14:30 --break-every 12-25 --break-minutes 3-10 --pause-chance 10 --max-hours 3
+                                         # ...at a person's pace: breaks, longer waits, at most 3 hours
 python bot.py --test                     # print what it sees, no taps
 python bot.py --help                     # every option
 ```
@@ -126,7 +137,10 @@ python bot.py --help                     # every option
 | `--wards 14:30 2:50:B` | ward queue: `ward:runs` or `ward:runs:difficulty` |
 | `--difficulty B` | difficulty for wards that do not give one (default A) |
 | `--runs N` | stop after N cleared quests |
-| `--breaks` | play at a person's pace: 1 tap in 10 waits 0.5-2.5 s longer, and a 3-10 minute break every 12-25 cleared quests (the app's **Take breaks**) |
+| `--pause-chance 10`, `--pause-max 3` | this % of taps waits 0.5 s up to 3 s longer |
+| `--break-every 12-25`, `--break-minutes 3-10` | a 3-10 minute break after every 12-25 cleared quests (drawn again each time) |
+| `--tap-spread 6` | taps land up to this many pixels (0-15) from a button's centre (default 6) |
+| `--max-hours 3` | stop after 3 hours of play, once the quest in play is cleared |
 | `--shutdown`, `--shutdown-delay 300` | shut the PC down when the bot stops by itself or because of an error, after 60 (or 300) seconds |
 | `--no-notify` | no Windows notification when the bot stops by itself |
 | `--mouse` | click with the mouse even when ADB taps work |
