@@ -26,7 +26,7 @@ import numpy as np
 
 from . import banner, paths
 from .common import Finished, log
-from .vision import best_match, load_numbered, save_unknown
+from .vision import best_match, find, load_numbered, save_unknown
 
 LIST_TOP, LIST_BOTTOM = 440, 1480  # visible part of the Incident list
 BACK_BUTTON = (60, 1840)
@@ -363,15 +363,31 @@ def parse_queue(items, default_difficulty):
     return queue
 
 
+# Auto-repeat: on the team screen (Begin Battle) the game has an "AutoRepeat
+# OFF / ON" button. With it on, Begin Battle plays the ward 10 times by itself:
+# it goes through the results, the ward screen and the team screen on its own,
+# showing "AutoRepeat n/10" at the top for a few seconds on each, and ends on
+# an "AutoRepeat Summary" screen with a Next button.
+AUTOREPEAT_RUNS = 10
+AUTOREPEAT_BUTTON = (540, 1525)   # centre of the OFF / ON button
+AUTOREPEAT_REGION = (380, 1480, 700, 1570)
+AUTOREPEAT_TOAST_REGION = (300, 100, 780, 260)
+
+
 class Wards:
-    """Handles the "ward_screen" and "open_ward" actions of modes/ward.json.
+    """Handles the "ward_screen" and "open_ward" actions of modes/ward.json,
+    and Auto-repeat ("begin_battle" and "autorepeat_done" in data/rules.json).
 
     Each returns how to change the rule's tap: {"tap_at", "label", "name"}
     or {"tap": False}; an empty dict keeps the rule as it is (Confirm).
     With no queue it just repeats the open ward on `difficulty`.
     """
 
-    def __init__(self, templates, queue_items, difficulty):
+    def __init__(self, templates, queue_items, difficulty, autorepeat=False):
+        self.templates = templates
+        self.autorepeat = autorepeat and bool(queue_items)
+        self.block = None        # quests cleared when the Auto-repeat block in play began
+        self.toggle_tries = 0    # taps on the button that did not change it
         self.details_tpl = templates.get("incident_details")
         self.labels, self.headers = load_pictures()
         self.queue = parse_queue(queue_items, difficulty)
@@ -444,9 +460,72 @@ class Wards:
         label = f"skip_changed_ward_{ward}"
         return {"tap_at": BACK_BUTTON, "label": label, "name": label}
 
+    # ---------- Auto-repeat ----------
+    @property
+    def in_block(self):
+        """An Auto-repeat block the bot started is being played by the game."""
+        return self.block is not None
+
+    def _seen(self, screen, name, region, threshold=0.9):
+        return find(screen, self.templates.get(name), threshold, region) is not None
+
+    def autorepeat_state(self, screen):
+        """ "on", "off", or None when the team screen has no Auto-repeat button."""
+        if self._seen(screen, "autorepeat_on", AUTOREPEAT_REGION):
+            return "on"
+        if self._seen(screen, "autorepeat_off", AUTOREPEAT_REGION):
+            return "off"
+        return None
+
+    def runs_left(self, cleared):
+        return self.target["runs"] - (cleared - self.base)
+
+    def begin_battle(self, screen, cleared):
+        """The team screen: set the Auto-repeat button for the runs left, then
+        Begin Battle ({}). A block of 10 is played when 10 or more runs are
+        left; fewer are played one by one. While a block is in play the game
+        presses the buttons itself, and the bot never touches the button."""
+        if not self.autorepeat or not self.queue or self.finish or self.index >= len(self.queue):
+            return {}
+        state = self.autorepeat_state(screen)
+        if state is None or self.in_block:
+            return {}
+        if self._seen(screen, "autorepeat_toast", AUTOREPEAT_TOAST_REGION):
+            return {}  # a block someone else started: leave it to the game
+        want = "on" if self.runs_left(cleared) >= AUTOREPEAT_RUNS else "off"
+        if state != want:
+            self.toggle_tries += 1
+            if self.toggle_tries <= 3:
+                label = f"autorepeat_{want}"
+                # its own name, so the rule's cooldown does not hold back Begin Battle
+                return {"tap_at": AUTOREPEAT_BUTTON, "label": label, "name": label}
+            if want == "on":
+                log("The AutoRepeat button will not turn on: playing the runs one by one.")
+                self.autorepeat = False
+            return {}
+        self.toggle_tries = 0
+        if want == "on":
+            self.block = cleared
+            log(f"{self._title(self.target['ward'])}: Auto-repeat, {AUTOREPEAT_RUNS} runs "
+                f"({self.runs_left(cleared) - AUTOREPEAT_RUNS} left after it)")
+        return {}
+
+    def autorepeat_done(self, cleared):
+        """The "AutoRepeat Summary" screen: the block's 10 runs are done.
+        Returns the quests cleared, counting the whole block (the bot may
+        miss a run's results while the game goes through them by itself)."""
+        if not self.in_block:
+            return cleared
+        cleared = max(cleared, self.block + AUTOREPEAT_RUNS)
+        self.block = None
+        log(f"{self._title(self.target['ward'])}: Auto-repeat block done.")
+        return cleared
+
     def ward_screen(self, screen, cleared):
         if self.finish:
             raise self.finish
+        if self.in_block:
+            return {}  # the game plays the block: Confirm, as it does
         want = self.difficulty
         if self.queue:
             done = cleared - self.base

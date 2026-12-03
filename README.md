@@ -86,6 +86,13 @@ Double-click **`TokyoGhoulBot.exe`** (or run `python app.py` from the source).
    **Start** with the same wards in the same order asks whether to continue
    from there or start over. Finishing the whole queue clears it.
 
+**Auto-repeat x10** (under the Queue) uses the game's AutoRepeat button on
+the team screen: a ward with 10 or more runs left is played 10 at a time by
+the game (40 runs = 4 blocks), and the rest one by one with the button off
+(25 runs = 2 blocks, then 5 single runs). While a block plays, the bot leaves
+the button and the ward alone, and counts the block when the **AutoRepeat
+Summary** shows, then taps Next.
+
 **Human-like: On** (next to the shutdown switch) opens **Human-like
 behaviour**, which makes the bot play at a person's pace. **Play like a
 person** turns all of it on or off; each part is set on its own:
@@ -137,6 +144,7 @@ python bot.py --help                     # every option
 | `--wards 14:30 2:50:B` | ward queue: `ward:runs` or `ward:runs:difficulty` |
 | `--difficulty B` | difficulty for wards that do not give one (default A) |
 | `--runs N` | stop after N cleared quests |
+| `--auto-repeat` | ward queue: play 10 runs at a time with the game's AutoRepeat while 10 or more are left |
 | `--pause-chance 10`, `--pause-max 3` | this % of taps waits 0.5 s up to 3 s longer |
 | `--break-every 12-25`, `--break-minutes 3-10` | a 3-10 minute break after every 12-25 cleared quests (drawn again each time) |
 | `--tap-spread 6` | taps land up to this many pixels (0-15) from a button's centre (default 6) |
