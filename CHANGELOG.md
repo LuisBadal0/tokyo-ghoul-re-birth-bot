@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.9.4] - 2026-12-03
+
 ### Fixed
 
 - With **Auto-repeat x10**, the runs done go up one at a time during a
