@@ -93,7 +93,9 @@ the game (40 runs = 4 blocks), and the rest one by one with the button off
 Queue shows its plan (`4 × 10`, `2 × 10 + 5`) and the Queue's foot the
 number of blocks. While a block plays, the bot leaves
 the button and the ward alone, and counts the block when the **AutoRepeat
-Summary** shows, then taps Next.
+Summary** shows, then taps Next. For **Human-like** breaks a block counts as
+one, like a single run: the break (and the time limit) comes on the Summary,
+before Next.
 
 The **Human-like** chip (bottom left) opens **Human-like
 behaviour**, which makes the bot play at a person's pace. **Play like a
