@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-03
+
 ### Changed
 
 - **Auto-repeat** is a card under the Queue, and with it on each ward in the
