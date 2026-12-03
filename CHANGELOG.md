@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-03
+
 ### Fixed
 
 - The bot finds a ward in **Territory > Incident** whether its "#NN" shows
