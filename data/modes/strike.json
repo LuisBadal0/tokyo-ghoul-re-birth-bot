@@ -1,5 +1,5 @@
 {
-  "description": "Strike: opens the Strike ward with the highest ATK bonus (x1.4, else x1.2, for ghoul, human or all allies), sets the Soul Bonus to x5, presses Rematch and Commence Strike and fights the Strong opponent, again and again. Stops when fewer than 5 souls are left, unless buying souls is on. A ward screen open at the start is played as it is. From another tab it taps Territory, then Strike.",
+  "description": "Strike: opens the Strike ward with the highest ATK bonus (x1.1 to x1.4, for ghoul, human or all allies), sets the Soul Bonus to x5, presses Rematch and Commence Strike and fights the Strong opponent, again and again. Stops when fewer than 5 souls are left, unless buying souls is on. A ward screen open at the start is played as it is. From another tab it taps Territory, then Strike.",
   "rules": [
     { "name": "strike_ward", "template": "strike_soul_bonus",
       "region": [100, 1380, 980, 1520],

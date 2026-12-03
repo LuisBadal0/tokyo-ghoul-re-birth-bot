@@ -4,7 +4,7 @@ over with the full x5 Soul Bonus.
 Territory > Strike lists four wards. Some rows carry a yellow line such as
 "Multiplies the ATK of ghoul allies by 1.2" (or human allies, or all allies);
 the bot opens the row whose line ends in the highest multiplier: 1.4 when a
-row has it, else 1.2. On the ward's screen it sets the Soul Bonus to five lit
+row has it, else 1.3, 1.2 or 1.1. On the ward's screen it sets the Soul Bonus to five lit
 flames and presses Rematch, then Commence Strike, and picks the Strong
 opponent (modes/strike.json); after the results the game comes back to the
 same ward's screen and it goes again. A ward screen already open when the
@@ -56,21 +56,51 @@ CONFIRM_NO, CONFIRM_YES = (300, 1208), (780, 1208)
 COST_REGION = [300, 760, 780, 870]  # "It will cost 1 Kaku Gem"
 
 
-# The bonus line pictures ("...llies by 1.4"), highest multiplier first. They
-# match ghoul, human and all allies alike.
-BONUSES = (("1.4", "strike_atk_1_4"), ("1.2", "strike_atk_1_2"))
+# The bonus line pictures ("...llies by 1.4"). They match ghoul, human and
+# all allies alike. Bonuses run from x1.1 to x1.4; there is no picture of
+# x1.3 yet, so a bonus line whose last digit is none of these is taken as it.
+BONUSES = (("1.4", "strike_atk_1_4"), ("1.2", "strike_atk_1_2"), ("1.1", "strike_atk_1_1"))
+UNKNOWN_BONUS = "1.3"
+PREFIX_WIDTH = 130  # "...llies by 1." without the last digit, the same in every picture
+LINE_THRESHOLD = 0.9  # finding a bonus line by its start
+ROW_GAP = 150         # bonus lines are a row (233 px) apart
 
 
-def bonus_row(screen, templates, threshold=0.95):
+def bonus_lines(screen, templates):
+    """[(multiplier, centre y)] of every bonus line in the list. A line is
+    found by its start, then read by the picture that matches it (the x1.2
+    line scores about 0.88 against the x1.4 picture, so that bar is high)."""
+    pictures = [(m, templates.get(name)) for m, name in BONUSES if templates.get(name) is not None]
+    if not pictures:
+        return []
+    h, w = pictures[0][1].shape[:2]
+    x1, y1, x2, y2 = LIST_REGION
+    area = screen[y1:y2, x1:x2]
+    scores = cv2.matchTemplate(area, pictures[0][1][:, :PREFIX_WIDTH], cv2.TM_CCOEFF_NORMED)
+    lines = []
+    while True:
+        _, best, _, (x, y) = cv2.minMaxLoc(scores)
+        if best < LINE_THRESHOLD:
+            return lines
+        scores[max(0, y - ROW_GAP):y + ROW_GAP] = -1  # one line per row
+        line = area[max(0, y - 3):y + h + 3, max(0, x - 3):x + w + 3]
+        read = UNKNOWN_BONUS
+        if line.shape[0] >= h and line.shape[1] >= w:
+            for multiplier, picture in pictures:
+                if cv2.matchTemplate(line, picture, cv2.TM_CCOEFF_NORMED).max() >= 0.95:
+                    read = multiplier
+                    break
+        lines.append((read, y1 + y + h // 2))
+
+
+def bonus_row(screen, templates):
     """(multiplier, y of the Details button) of the row with the highest ATK
-    bonus, or None when no row has one. The x1.2 line scores about 0.88
-    against the x1.4 picture (and the other way round), so the threshold
-    stays high."""
-    for multiplier, name in BONUSES:
-        hit = find(screen, templates.get(name), threshold, LIST_REGION)
-        if hit is not None:
-            return multiplier, hit[2] + DETAILS_BELOW_BONUS
-    return None
+    bonus, or None when no row has one."""
+    lines = bonus_lines(screen, templates)
+    if not lines:
+        return None
+    multiplier, y = max(lines, key=lambda line: float(line[0]))
+    return multiplier, y + DETAILS_BELOW_BONUS
 
 
 def lit_flames(screen):
@@ -124,7 +154,7 @@ class Strike:
         self.bonus_tries = 0
 
     def announce(self):
-        log("Strike: the ward with the highest ATK bonus (x1.4, else x1.2), Soul Bonus x5, Strong opponent")
+        log("Strike: the ward with the highest ATK bonus (x1.1 to x1.4), Soul Bonus x5, Strong opponent")
         if self.buy_souls:
             limit = f"up to {self.max_refills} time{'' if self.max_refills == 1 else 's'}" if self.max_refills                 else "with no limit"
             log(f"Out of souls, it buys 5 for 1 Kaku Gem, {limit}.")

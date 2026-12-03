@@ -497,8 +497,8 @@ class App(tk.Tk):
         box.pack(fill="x", padx=24, pady=22)
         tk.Label(box, text="Strike", bg=ui.CARD, fg=ui.TEXT, font=ui.font(15, "bold")).pack(anchor="w")
         tk.Label(box, bg=ui.CARD, fg=ui.MUTED, font=ui.font(10), justify="left", wraplength=780,
-                 text="The bot opens Territory > Strike from any screen with the bottom menu, picks the ward that "
-                      "with the highest ATK bonus (x1.4, else x1.2), sets the Soul Bonus to x5 and fights the Strong "
+                 text="The bot opens Territory > Strike from any screen with the bottom menu, plays the ward that is "
+                      "open, or picks the one with the highest ATK bonus (x1.1 to x1.4), and fights the Strong "
                       "opponent, again and again. Each run uses 5 souls: when fewer are left it stops, unless "
                       "buying souls is on below.").pack(anchor="w", pady=(6, 18))
         row = tk.Frame(box, bg=ui.CARD)
