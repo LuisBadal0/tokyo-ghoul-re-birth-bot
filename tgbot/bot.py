@@ -341,6 +341,16 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
                 "scan_ward": lambda: scan.scan_ward(screen),
             }
             action = rule.get("action")
+            if action == "battle" and wards is not None and args.mode == "ward" and wards.in_block:
+                # The block's counter ("N/10"): the runs before N are done, and
+                # run N is counted by its results, unless they were already seen.
+                counted = wards.autorepeat_battle(screen, cleared)
+                if counted != cleared:
+                    cleared = counted
+                    log(f"Quests cleared this session: {cleared}")
+                    wards.cleared(cleared, args.runs)
+                if wards.block_run is not None:
+                    quest_running = cleared < wards.block + wards.block_run
             if action == "autorepeat_done":
                 if wards is not None and args.mode == "ward":
                     counted = wards.autorepeat_done(cleared)
@@ -392,7 +402,8 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
             counts[name] = counts.get(name, 0) + 1
             if rule.get("starts_quest"):
                 quest_running = True
-            if rule.get("counts_as_clear") and quest_running:
+            may_count = getattr(wards, "may_count", lambda _: True)(cleared)  # a block counts 10 at most
+            if rule.get("counts_as_clear") and quest_running and may_count:
                 quest_running = False
                 cleared += 1
                 log(f"Quests cleared this session: {cleared}")

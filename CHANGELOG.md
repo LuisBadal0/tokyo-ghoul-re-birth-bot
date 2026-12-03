@@ -10,6 +10,14 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- With **Auto-repeat x10**, the runs done go up one at a time during a
+  block. The bot reads the game's "7/10 ON" counter in each battle, and the
+  Activity shows "Auto-repeat run 7/10 · block 2/4". Before, most runs in a
+  block went uncounted until the AutoRepeat Summary, where the count jumped
+  by up to 10.
+
 ## [1.9.3] - 2026-12-03
 
 ### Changed
