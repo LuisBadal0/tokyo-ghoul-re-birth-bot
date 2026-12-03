@@ -10,6 +10,16 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Added
+
+- **Human-like behaviour** (the **Human-like** button next to the shutdown
+  switch, on unless you turn it off): the bot plays at a person's pace. Set
+  how often a tap waits longer and for how long, how often it takes a break
+  (every 12 to 25 quests) and for how long (3 to 10 minutes), how far taps
+  land from a button's centre, and how many hours it plays before it stops.
+  Breaks and the time limit only come after a cleared quest, never in a
+  battle; the line under the title shows when a break ends.
+
 ## [1.8.1] - 2026-12-03
 
 ### Fixed
