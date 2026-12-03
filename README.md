@@ -241,15 +241,17 @@ the game to react; when there is nothing to tap it looks again after
   "Multiplies the ATK of ... allies by" with the highest multiplier: 1.4 (for
   ghoul, human or all allies) when a row has it, else 1.2. On the ward's screen it taps **>**
   until all five Soul Bonus flames are lit, then checks the soul count reads
-  x5. The flames show the bonus chosen, not the souls you have, so with fewer
-  than 5 souls it stops there, before **Rematch**: the game's offer to buy
-  souls with Kaku gems never opens. Otherwise it presses **Rematch**, then
-  **Commence Strike**, and picks the **Strong** opponent. After the results
-  the game is back on the same ward's screen and it goes again. A ward screen
-  that was already open when the bot started is left for the list, since only
-  the list shows which ward has the best bonus.
+  x5; with fewer than 5 souls it stops there, before **Rematch**. The game
+  now shows a soul panel there instead: a red flame and the souls left ("x7",
+  and at "x0" the time until they refill). On it the bot presses **Rematch**
+  and lets the game check: each run uses 5 souls, and with fewer the game
+  asks "Recover Souls?", which the bot answers **Close** and stops (or buys,
+  see below). Then **Commence Strike**, and it picks the **Strong** opponent.
+  After the results the game is back on the same ward's screen and it goes
+  again. A ward screen that is already open when the bot starts is played as
+  it is, so its Win Streak goes on.
 - **Buying souls**: with fewer than 5 souls and buying on, it presses
-  **Rematch** anyway, answers **Yes** to "Recover Souls?", checks that
+  **Rematch** (or the game's soul check does), answers **Yes** to "Recover Souls?", checks that
   "Confirm Soul Recovery" says **1 Kaku Gem**, and presses **Yes**; then
   **Close** and on with the run. These two popups have their own rules at the
   top of `data/rules.json`, ahead of the shared Yes and Close rules, so they

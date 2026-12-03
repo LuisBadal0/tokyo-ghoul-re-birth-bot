@@ -10,6 +10,20 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Changed
+
+- **Strike** plays on the ward it is on when you press Start, keeping its
+  Win Streak, instead of going back to the Strike list first.
+
+### Fixed
+
+- **Strike** works with the game's new soul panel, which shows a red flame
+  and your souls ("x7") instead of the Soul Bonus flames. The bot did not
+  know that screen and sat on it until it gave up. Now it presses
+  **Rematch**; when fewer than 5 souls are left and the game offers to
+  recover them, it closes the offer and stops, or with **Buy 5 souls for 1
+  Kaku Gem** on, buys them and carries on.
+
 ## [1.9.1] - 2026-12-03
 
 ### Changed
