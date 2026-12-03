@@ -166,6 +166,39 @@ class ListReadingTests(unittest.TestCase):
             self.assertEqual([ward for _, ward, _ in rows], numbers)
 
 
+class LabelSeenAnotherWayTests(ExeFolders):
+    """A row's "#NN" is white on grey, or yellow on red (with a cyan dot) for
+    a while. Update wards once found #17 yellow on red, did not recognise it,
+    and saved that "#17". It took the place of the shipped label, so once the
+    row was white on grey again, a run no longer found #17 in the list."""
+
+    RED_17 = cv2.imread(os.path.join(os.path.dirname(__file__), "fixtures", "ward_label_17_red.png"))
+
+    def test_a_yellow_on_red_row_is_its_ward_with_only_the_usual_label_saved(self):
+        screen = incident_screen([LABELS[3], self.RED_17, LABELS[20]])
+        rows = wards.list_rows(screen, TEMPLATES["incident_details"], LABELS)
+        self.assertEqual([ward for _, ward, _ in rows], [3, 17, 20])
+        self.assertEqual(sorted(wards.visible_wards(screen, TEMPLATES["incident_details"], LABELS)), [3, 17, 20])
+
+    def test_a_yellow_on_red_row_is_no_other_ward(self):
+        without_17 = {n: label for n, label in LABELS.items() if n != 17}
+        screen = incident_screen([self.RED_17])
+        self.assertEqual(wards.visible_wards(screen, TEMPLATES["incident_details"], without_17), {})
+
+    def test_a_ward_is_found_whichever_of_its_labels_the_row_shows(self):
+        from tgbot.capture_ward import record
+        other_look = noise(50, 115, 7)
+        record(17, label=other_look)
+        w = wards.Wards(TEMPLATES, ["17:1"], "A")
+        for row in (LABELS[17], other_look):
+            with self.subTest(row="shipped" if row is LABELS[17] else "saved by a scan"):
+                screen = incident_screen([LABELS[3], row])
+                self.assertEqual(sorted(wards.visible_wards(screen, TEMPLATES["incident_details"], w.labels)),
+                                 [3, 17])
+                rows = wards.list_rows(screen, TEMPLATES["incident_details"], w.labels)
+                self.assertEqual([ward for _, ward, _ in rows], [3, 17])
+
+
 class DuringARunTests(ExeFolders):
     def queue(self, *items):
         return wards.Wards(TEMPLATES, list(items), "A")
