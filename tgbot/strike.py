@@ -10,9 +10,11 @@ opponent (modes/strike.json); after the results the game comes back to the
 same ward's screen and it goes again. A ward screen already open when the
 bot starts is played as it is, keeping its Win Streak.
 
-Each run with the x5 bonus uses 5 souls, which refill over time. With fewer
-than 5 the game hides the flames and shows a red flame, "x0" and the time
-until they refill (strike_souls_out); Rematch then opens "Recover Souls?", then "Confirm Soul Recovery" (1 Kaku
+Each run with the x5 bonus uses 5 souls, which refill over time. The game
+now shows a soul panel instead of the flames: a red flame and the souls left
+("x7"; at "x0" also the time until they refill), strike_souls_panel. There
+the bot presses Rematch and lets the game check the souls: with fewer than 5
+Rematch opens "Recover Souls?", then "Confirm Soul Recovery" (1 Kaku
 Gem for 5 souls). By default the bot stops before Rematch and never opens
 that offer. With buying turned on (--buy-souls) it presses Rematch anyway,
 answers Yes to both, up to --max-refills times, and only when the price
@@ -39,8 +41,8 @@ FLAME_Y = 1520
 SOUL_RIGHT = (858, 1516)  # the > arrow: one more flame
 SOUL_COUNT_REGION = [480, 1320, 640, 1400]  # "x5" next to the soul icon
 REMATCH = (546, 1640)
-# Fewer than 5 souls: the red flame left of "x0" and the refill timer.
-SOULS_OUT_REGION = [420, 1300, 620, 1420]
+# The soul panel: the red flame left of the soul count.
+SOULS_PANEL_REGION = [420, 1300, 620, 1420]
 # A popup over the ward's screen (or one still fading in) dims it: the soul
 # panel reads brightness about 90 normally and under 20 behind a popup.
 PANEL_REGION = (1330, 1460, 140, 940)  # y1, y2, x1, x2
@@ -88,9 +90,9 @@ def dimmed(screen):
     return cv2.cvtColor(screen[y1:y2, x1:x2], cv2.COLOR_BGR2HSV)[:, :, 2].mean() < DIMMED_BELOW
 
 
-def out_of_souls(screen, template, threshold=0.9):
-    """True when the soul panel shows the red flame and refill timer."""
-    return find(screen, template, threshold, SOULS_OUT_REGION) is not None
+def soul_panel(screen, template, threshold=0.9):
+    """True when the ward's screen shows the soul panel (red flame and count)."""
+    return find(screen, template, threshold, SOULS_PANEL_REGION) is not None
 
 
 def has_five_souls(screen, template, threshold=0.95):
@@ -111,11 +113,12 @@ class Strike:
         self.templates = templates
         self.souls_tpl = templates.get("soul_count_5")
         self.cost_tpl = templates.get("soul_cost_1_gem")
-        self.out_tpl = templates.get("strike_souls_out")
+        self.panel_tpl = templates.get("strike_souls_panel")
         self.buy_souls = buy_souls
         self.max_refills = max_refills  # 0 = no limit
         self.refills = 0      # souls bought this session
         self.buying = False   # Rematch was pressed to open the soul offer
+        self.rematched = False  # Rematch on the soul panel: an offer now means too few souls
         self.finish = None    # stop once back on the ward screen
         self.waits = 0        # screenshots in a row with a popup over the ward's screen
         self.bonus_tries = 0
@@ -153,8 +156,11 @@ class Strike:
             return {"tap": False, "label": "wait_for_popup", "name": "wait_for_popup"}
         self.waits = 0
         self.buying = False
-        if out_of_souls(screen, self.out_tpl):
-            return self._too_few_souls()
+        if soul_panel(screen, self.panel_tpl):
+            # The game checks the souls: too few, and Rematch opens the offer.
+            self.buying = self._may_buy()
+            self.rematched = True
+            return {"tap_at": REMATCH, "label": "rematch"}
         lit = lit_flames(screen)
         if lit < 5:
             self.bonus_tries += 1
@@ -175,18 +181,25 @@ class Strike:
             self.buying = True  # Rematch opens the soul offer
             label = "rematch_to_buy_souls"
             return {"tap_at": REMATCH, "label": f"{label} (fewer than 5 souls)", "name": label}
+        raise self._out_of_souls()
+
+    def _out_of_souls(self):
         if self.buy_souls:
             log(f"Fewer than 5 souls left, and {self.refills} refill{'' if self.refills == 1 else 's'} "
                 "bought: the limit is reached. Stopping.")
         else:
             log("Fewer than 5 souls left for the x5 Soul Bonus. They refill over time; "
                 "buying souls with Kaku gems is off. Stopping.")
-        raise Finished("no_souls")
+        return Finished("no_souls")
 
     def recover_souls(self):
         """ "You do not have enough Souls. Recover Souls?" """
         if self.buying and self._may_buy():
+            self.rematched = False
             return {"tap_at": RECOVER_YES, "label": "recover_souls_yes"}
+        if self.rematched:  # the bot's Rematch found too few souls
+            self.rematched = False
+            self.finish = self._out_of_souls()
         return {"tap_at": RECOVER_CLOSE, "label": "recover_souls_close"}
 
     def confirm_soul_recovery(self, screen):

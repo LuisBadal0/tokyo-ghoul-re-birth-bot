@@ -17,11 +17,12 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ### Fixed
 
-- **Strike** knows the ward's screen when you are out of souls. The game now
-  shows a red flame, "x0" and the time until the souls refill there instead
-  of the Soul Bonus flames, and the bot sat on it until it gave up. Now it
-  stops right away, or with **Buy 5 souls for 1 Kaku Gem** on, buys them
-  and carries on.
+- **Strike** works with the game's new soul panel, which shows a red flame
+  and your souls ("x7") instead of the Soul Bonus flames. The bot did not
+  know that screen and sat on it until it gave up. Now it presses
+  **Rematch**; when fewer than 5 souls are left and the game offers to
+  recover them, it closes the offer and stops, or with **Buy 5 souls for 1
+  Kaku Gem** on, buys them and carries on.
 
 ## [1.9.1] - 2026-12-03
 

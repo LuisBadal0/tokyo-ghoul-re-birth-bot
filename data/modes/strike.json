@@ -5,10 +5,10 @@
       "region": [100, 1380, 980, 1520],
       "action": "strike_ward", "cooldown": 4, "starts_stage": true },
 
-    { "name": "strike_ward_out_of_souls", "template": "strike_souls_out",
+    { "name": "strike_ward_soul_panel", "template": "strike_souls_panel",
       "region": [420, 1300, 620, 1420],
       "action": "strike_ward", "cooldown": 4, "starts_stage": true,
-      "_comment": "The ward's screen with fewer than 5 souls: a red flame and the refill timer instead of the Soul Bonus" },
+      "_comment": "The ward's screen as the game shows it now: the soul panel (red flame, souls left) instead of the Soul Bonus. Rematch; too few souls opens the offer" },
 
     { "name": "commence_strike", "template": "commence_strike",
       "cooldown": 4, "starts_quest": true },
