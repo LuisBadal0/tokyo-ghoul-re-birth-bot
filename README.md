@@ -86,14 +86,18 @@ Double-click **`TokyoGhoulBot.exe`** (or run `python app.py` from the source).
    **Start** with the same wards in the same order asks whether to continue
    from there or start over. Finishing the whole queue clears it.
 
-**Auto-repeat x10** (under the Queue) uses the game's AutoRepeat button on
+**Auto-repeat** (the card under the Queue) uses the game's AutoRepeat button on
 the team screen: a ward with 10 or more runs left is played 10 at a time by
 the game (40 runs = 4 blocks), and the rest one by one with the button off
-(25 runs = 2 blocks, then 5 single runs). While a block plays, the bot leaves
+(25 runs = 2 blocks, then 5 single runs). With it on, each ward in the
+Queue shows its plan (`4 × 10`, `2 × 10 + 5`) and the Queue's foot the
+number of blocks. While a block plays, the bot leaves
 the button and the ward alone, and counts the block when the **AutoRepeat
-Summary** shows, then taps Next.
+Summary** shows, then taps Next. For **Human-like** breaks a block counts as
+one, like a single run: the break (and the time limit) comes on the Summary,
+before Next.
 
-**Human-like: On** (next to the shutdown switch) opens **Human-like
+The **Human-like** chip (bottom left) opens **Human-like
 behaviour**, which makes the bot play at a person's pace. **Play like a
 person** turns all of it on or off; each part is set on its own:
 
@@ -112,9 +116,11 @@ Start. Using a bot can break the game's terms of service whatever its pace:
 this makes it look less like one, it does not make it allowed.
 
 Each card shows the ward's name in the game; when the game changes a ward,
-the bot updates it (see below). Turn on **Shut down the PC when it
-stops** to turn the PC off when the bot stops by itself or
-because of an error (not when you stop it).
+the bot updates it (see below). The **Shutdown** chip next to it opens
+**When the bot stops**: turn on **Shut down the PC** (and set after how many
+seconds) to turn the PC off when the bot stops by itself or because of an
+error (not when you stop it). The chip turns amber and says when
+("Shutdown in 60 s") while it is on.
 
 Whenever the bot stops without you (finished, stuck, emulator gone, or an
 error), Windows shows a silent notification that stays until you dismiss it.

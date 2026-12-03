@@ -10,8 +10,21 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Changed
+
+- **Auto-repeat** is a card under the Queue, and with it on each ward in the
+  Queue shows how it will be played (`4 × 10`, `2 × 10 + 5`) and the Queue
+  how many blocks of 10 there are.
+- **Shut down the PC when it stops** is now the **Shutdown** chip next to
+  **Human-like**: it opens a small **When the bot stops** window, and turns
+  amber with the delay ("Shutdown in 60 s") while it is on.
+
 ### Fixed
 
+- With **Auto-repeat x10**, **Human-like** breaks and the time limit work
+  again: each block of 10 counts as one toward a break, and the break or the
+  stop comes on the AutoRepeat Summary, before Next. Before, a queue played
+  in blocks never took a break and never stopped at the time limit.
 - **Auto-repeat x10** goes on after a block's AutoRepeat Summary. The bot
   tapped the middle of the screen, which missed Next on the summary's first
   page (it sits on the right), and after 25 taps it stopped as stuck. It now

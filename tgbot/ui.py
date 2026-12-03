@@ -177,7 +177,7 @@ class Stepper(tk.Frame):
 
 
 class Toggle(tk.Frame):
-    """An on/off switch with a label."""
+    """An on/off switch with a label (none when `text` is empty)."""
 
     W, H = 36, 20
 
@@ -187,7 +187,8 @@ class Toggle(tk.Frame):
         self.canvas = tk.Canvas(self, width=self.W, height=self.H, bg=bg, highlightthickness=0, cursor="hand2")
         self.canvas.pack(side="left")
         lbl = tk.Label(self, text=text, bg=bg, fg=TEXT, font=font(10), cursor="hand2")
-        lbl.pack(side="left", padx=(8, 0))
+        if text:
+            lbl.pack(side="left", padx=(8, 0))
         for w in (self.canvas, lbl):
             w.bind("<Button-1>", lambda e: self.var.set(not self.var.get()))
         variable.trace_add("write", lambda *a: self.draw())

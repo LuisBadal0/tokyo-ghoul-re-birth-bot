@@ -188,6 +188,81 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(taps, [])
 
 
+class HumanLikeTests(unittest.TestCase):
+    """Human-like breaks and the time limit with Auto-repeat: a block counts
+    as one toward "a break every 12-25", like a single run, and both the break
+    and the time limit come on the AutoRepeat Summary, before Next. In 1.9.0
+    runs in a block counted for neither: a queue of whole blocks never took a
+    break and never stopped at the time limit."""
+
+    def run_blocks(self, blocks, runs_per_ward=40, **options):
+        """Play `blocks` Auto-repeat blocks (team screen, then Summary each);
+        return (taps, log, why the loop ended)."""
+        w = queue(f"23:{runs_per_ward}")
+        screens = []
+        for _ in range(blocks):
+            screens += [team_screen("on"), summary_screen()]
+        shown = iter(screens)
+        clock = [1000.0]
+        dev = types.SimpleNamespace(taps=[])
+
+        def screenshot():
+            try:
+                return next(shown)
+            except StopIteration:
+                bot.state["quit"] = True
+                return np.zeros((1920, 1080, 3), np.uint8)
+
+        def sleep(seconds):
+            clock[0] += seconds + 10  # each step of the fake game takes a while
+
+        dev.screenshot = screenshot
+        dev.tap = lambda x, y: dev.taps.append((x, y))
+        cfg = bot.load_rules(bot.paths.RULES, "ward")
+        rules = [r for r in cfg["rules"] if r["name"] in ("autorepeat_summary", "begin_battle")]
+        args = types.SimpleNamespace(test=False, runs=None, mode="ward", **options)
+        saved = dict(bot.state)
+        try:
+            bot.state.update(quit=False, paused=False)
+            with mock.patch.object(bot.time, "sleep", side_effect=sleep), \
+                    mock.patch.object(bot.time, "time", side_effect=lambda: clock[0]), \
+                    mock.patch.object(bot.random, "uniform", return_value=0.0), \
+                    mock.patch.object(wards, "log"), \
+                    contextlib.redirect_stdout(io.StringIO()) as out:
+                reason = bot._loop(args, cfg, dev, rules, TEMPLATES, mock.Mock(), w, None, {})
+        finally:
+            bot.state.clear()
+            bot.state.update(saved)
+        return dev.taps, out.getvalue(), reason
+
+    def test_each_block_counts_as_one_toward_a_break(self):
+        _, out, _ = self.run_blocks(3, break_every=(2, 2), break_minutes=(3, 3))
+        self.assertEqual(out.count("Taking a break: 3 minutes"), 1)
+        # The break comes on the second block's Summary: 20 runs counted, then the break.
+        before = out[:out.index("Taking a break")]
+        self.assertIn("Quests cleared this session: 20", before)
+        self.assertNotIn("Quests cleared this session: 30", before)
+
+    def test_the_break_comes_before_next_on_the_summary(self):
+        taps, out, _ = self.run_blocks(1, break_every=(1, 1), break_minutes=(3, 3))
+        self.assertIn("Taking a break", out)
+        self.assertIn("Break over.", out)
+        next_taps = [t for t in taps if abs(t[1] - 1860) <= 6]
+        self.assertEqual(len(next_taps), 1)  # Next, once the break is over
+        self.assertLess(out.index("Break over."), out.rindex("autorepeat_summary"))
+
+    def test_no_break_after_the_last_block(self):
+        _, out, _ = self.run_blocks(1, runs_per_ward=10, break_every=(1, 1), break_minutes=(3, 3))
+        self.assertNotIn("Taking a break", out)
+
+    def test_the_time_limit_stops_on_a_summary(self):
+        _, out, reason = self.run_blocks(3, max_hours=0.001)  # 3.6 s: passed in the first block
+        self.assertEqual(reason, "time_limit")
+        self.assertIn("Played for 0.001 hours, the limit you set. Stopping.", out)
+        self.assertIn("Quests cleared this session: 10", out)
+        self.assertNotIn("Quests cleared this session: 20", out)
+
+
 class OptionTests(unittest.TestCase):
     def test_the_bot_takes_auto_repeat(self):
         captured = []

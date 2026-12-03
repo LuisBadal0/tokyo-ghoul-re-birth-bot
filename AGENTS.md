@@ -50,7 +50,9 @@ and taps. `tgbot/app.py` is the Tkinter window; it runs the bot
 `tgbot/wards.py`, `tgbot/story.py` and `tgbot/strike.py` play the three modes (`tgbot/banner.py`
 notices a ward the game changed), `tgbot/pacing.py` sets the
 bot's human-like pace (waits, breaks, tap spread, time limit) and
-`tgbot/human.py` is the app's "Human-like behaviour" window for it, `tgbot/device.py`
+`tgbot/human.py` is the app's "Human-like behaviour" window for it,
+`tgbot/shutdown_window.py` is the "When the bot stops" window behind the
+footer's Shutdown chip, `tgbot/device.py`
 talks to BlueStacks, `tgbot/updater.py` installs signed updates,
 `tgbot/scan.py` is the scan mode behind the app's "Update wards" (it updates
 changed wards and adds new ones), `tgbot/wards.py` also updates a ward it finds
