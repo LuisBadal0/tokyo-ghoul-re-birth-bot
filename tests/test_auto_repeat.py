@@ -41,9 +41,15 @@ def team_screen(button, toast=False):
     return screen
 
 
-def summary_screen():
+def summary_screen(next_at=(540, 1860)):
+    """The AutoRepeat Summary. Its first page (points and EXP) has Next on the
+    right, about (835, 1862); the second (rewards) has it in the centre."""
     screen = np.zeros((1920, 1080, 3), np.uint8)
     paste(screen, TEMPLATES["autorepeat_summary"], 40, 52)
+    if next_at:
+        image = TEMPLATES["next_red"]
+        h, w = image.shape[:2]
+        paste(screen, image, next_at[0] - w // 2, next_at[1] - h // 2)
     return screen
 
 
@@ -161,6 +167,25 @@ class LoopTests(unittest.TestCase):
         self.assertFalse(w.in_block)
         x, y = taps[0]
         self.assertTrue(abs(x - 540) <= 6 and abs(y - 1860) <= 6)  # Next
+
+    def test_on_either_summary_page_it_taps_next_where_it_is(self):
+        # The first page has Next on the right: tapping the centre missed it
+        # and the bot stopped after 25 taps ("stuck").
+        for next_at in ((835, 1862), (551, 1859)):
+            with self.subTest(next_at=next_at):
+                w = queue("23:40")
+                w.begin_battle(team_screen("on"), cleared=0)
+                taps, out = self.run_loop(w, summary_screen(next_at))
+                self.assertIn("Quests cleared this session: 10", out)
+                x, y = taps[0]
+                self.assertTrue(abs(x - next_at[0]) <= 6 and abs(y - next_at[1]) <= 6, taps[0])
+
+    def test_a_summary_without_next_yet_is_not_tapped(self):
+        w = queue("23:40")
+        w.begin_battle(team_screen("on"), cleared=0)
+        taps, out = self.run_loop(w, summary_screen(next_at=None))
+        self.assertIn("Quests cleared this session: 10", out)  # counted once all the same
+        self.assertEqual(taps, [])
 
 
 class OptionTests(unittest.TestCase):

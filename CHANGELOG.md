@@ -10,6 +10,13 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Auto-repeat x10** goes on after a block's AutoRepeat Summary. The bot
+  tapped the middle of the screen, which missed Next on the summary's first
+  page (it sits on the right), and after 25 taps it stopped as stuck. It now
+  taps Next where it is on both pages.
+
 ## [1.9.0] - 2026-12-03
 
 ### Added

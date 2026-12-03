@@ -40,7 +40,7 @@ from .pacing import Pacing
 from .scan import Scan
 from .story import BOOKS, Story
 from .strike import Strike
-from .vision import check, load_templates, save_unknown
+from .vision import check, find, load_templates, save_unknown
 from .wards import DIFFICULTY_X, Wards
 
 state = {"paused": False, "quit": False,
@@ -335,13 +335,18 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
                 "scan_ward": lambda: scan.scan_ward(screen),
             }
             action = rule.get("action")
-            if action == "autorepeat_done" and wards is not None and args.mode == "ward":
-                counted = wards.autorepeat_done(cleared)
-                if counted != cleared:
-                    cleared = counted
-                    quest_running = False
-                    log(f"Quests cleared this session: {cleared}")
-                    wards.cleared(cleared, args.runs)
+            if action == "autorepeat_done":
+                if wards is not None and args.mode == "ward":
+                    counted = wards.autorepeat_done(cleared)
+                    if counted != cleared:
+                        cleared = counted
+                        quest_running = False
+                        log(f"Quests cleared this session: {cleared}")
+                        wards.cleared(cleared, args.runs)
+                # Next is on the right of the summary's first page and in the
+                # centre of the second: tap it where it is, or wait for it.
+                found = find(screen, templates.get("next_red"), default_thr)
+                rule = dict(rule, tap_at=found[1:]) if found else dict(rule, tap=False)
             if action in actions:
                 try:
                     change = actions[action]()
