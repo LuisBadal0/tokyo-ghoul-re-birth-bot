@@ -19,6 +19,7 @@ from . import __version__, pacing, paths, release_notes, ui, updater, wards
 from .banner import banner_path
 from .common import NO_WINDOW, cancel_shutdown, run_hidden, shutdown_pc
 from .human import HumanWindow
+from .shutdown_window import ShutdownWindow
 from .notify import notify_stop
 from .story import BOOKS
 
@@ -528,19 +529,20 @@ class App(tk.Tk):
     def _build_footer(self):
         foot = tk.Frame(self, bg=ui.BG)
         foot.pack(side="bottom", fill="x", padx=24, pady=(0, 12))
-        # Shuts down when the bot stops by itself: done, stuck or an error.
-        self.human_btn = ui.Button(foot, self._human_text(), self._open_human, kind="ghost", size=10,
-                                   padx=12, pady=6)
-        self.human_btn.pack(side="left", padx=(0, 16))
+        # Two chips that say how the bot plays and what happens when it stops;
+        # each opens its window.
+        self.human_btn = ui.Button(foot, "", self._open_human, kind="ghost", size=10, padx=14, pady=8)
+        self.human_btn.pack(side="left", padx=(0, 10))
         ui.Tooltip(self.human_btn, "Human-like behaviour: longer waits now and then, breaks, tap spread "
                                    "and a time limit")
-        ui.Toggle(foot, "Shut down the PC when it stops", self.shutdown, bg=ui.BG).pack(side="left")
-        tk.Label(foot, text="after", bg=ui.BG, fg=ui.MUTED, font=ui.font(10)).pack(side="left", padx=(12, 6))
-        ui.Stepper(foot, self.delay, lo=10, hi=3600, step=10).pack(side="left")
-        tk.Label(foot, text="s", bg=ui.BG, fg=ui.MUTED, font=ui.font(10)).pack(side="left", padx=(6, 0))
+        self.shutdown_btn = ui.Button(foot, "", self._open_shutdown, kind="ghost", size=10, padx=14, pady=8)
+        self.shutdown_btn.pack(side="left")
+        ui.Tooltip(self.shutdown_btn, "Shut the PC down when the bot stops by itself (finished, stuck or "
+                                      "an error), not when you press Stop")
+        self._refresh_chips()
         # Changed while the bot runs, either one applies when it stops.
         for v in (self.shutdown, self.delay):
-            v.trace_add("write", lambda *a: self._shutdown_changed())
+            v.trace_add("write", lambda *a: (self._shutdown_changed(), self._refresh_chips()))
         self.start_btn = ui.Button(foot, "\u25b6  START", self._start, kind="primary", size=11, padx=28, pady=9)
         self.start_btn.pack(side="right")
         self.stop_btn = ui.Button(foot, "\u25a0  STOP", self._stop, kind="ghost", size=11, padx=20, pady=8)
@@ -781,10 +783,7 @@ class App(tk.Tk):
         foot = tk.Frame(panel, bg=ui.PANEL)
         foot.pack(side="bottom", fill="x", padx=12, pady=(4, 10))
         tk.Frame(panel, bg=ui.BORDER, height=1).pack(side="bottom", fill="x", padx=12)
-        repeat = ui.Toggle(panel, "Auto-repeat x10", self.auto_repeat)
-        repeat.pack(side="bottom", anchor="w", padx=12, pady=(4, 8))
-        ui.Tooltip(repeat, "Uses the game's AutoRepeat: a ward with 10 or more runs left plays 10 at a "
-                           "time (40 runs = 4 blocks); the rest one by one.")
+        self._build_repeat_card(panel)
         self.queue_left = tk.Label(foot, bg=ui.PANEL, fg=ui.TEXT, font=ui.font(10, "bold"))
         self.queue_left.pack(side="left")
         self.queue_right = tk.Label(foot, bg=ui.PANEL, fg=ui.MUTED, font=ui.font(9))
@@ -793,6 +792,43 @@ class App(tk.Tk):
         self.queue_rows.pack(fill="both", expand=True)
         self._rows_height = 0
         self.queue_rows.bind("<Configure>", self._queue_resized)
+
+    def _build_repeat_card(self, panel):
+        """The Auto-repeat card at the foot of the queue: its switch, and a
+        line saying what it does now."""
+        card = tk.Frame(panel, bg=ui.CARD, highlightthickness=1, highlightbackground=ui.BORDER)
+        card.pack(side="bottom", fill="x", padx=12, pady=(6, 10))
+        head = tk.Frame(card, bg=ui.CARD)
+        head.pack(fill="x", padx=10, pady=(8, 2))
+        tk.Label(head, text="⟳  AUTO-REPEAT", bg=ui.CARD, fg=ui.TEXT, font=ui.font(8, "bold")).pack(side="left")
+        switch = ui.Toggle(head, "", self.auto_repeat, bg=ui.CARD)
+        switch.pack(side="right")
+        self.repeat_note = tk.Label(card, bg=ui.CARD, fg=ui.MUTED, font=ui.font(9), anchor="w", justify="left",
+                                    wraplength=self.QUEUE_WIDTH - 50)
+        self.repeat_note.pack(fill="x", padx=10, pady=(0, 8))
+        ui.Tooltip(card, "Uses the game's AutoRepeat button: while 10 or more runs of a ward are left, the "
+                         "game plays them 10 at a time; the rest are played one by one.")
+        self.auto_repeat.trace_add("write", lambda *a: self._repeat_changed())
+        self._repeat_changed()
+
+    def _repeat_changed(self):
+        on = self.auto_repeat.get()
+        self.repeat_note.configure(text="The game plays 10 runs at a time." if on else "One run at a time.",
+                                   fg=ui.BLUE if on else ui.MUTED)
+        self._queue_key = None
+        self._refresh_queue_panel()
+
+    def _repeat_on(self):
+        var = getattr(self, "auto_repeat", None)
+        return bool(var.get()) if var is not None else False
+
+    @staticmethod
+    def repeat_plan(runs):
+        """How Auto-repeat plays `runs`: "4 × 10", "2 × 10 + 5", or "" under 10."""
+        blocks, rest = divmod(max(0, runs), wards.AUTOREPEAT_RUNS)
+        if not blocks:
+            return ""
+        return f"{blocks} × {wards.AUTOREPEAT_RUNS}" + (f" + {rest}" if rest else "")
 
     def _queue_resized(self, e):
         """Rebuild for the new height once resizing pauses, not on every
@@ -845,7 +881,9 @@ class App(tk.Tk):
             self.queue_right.configure(text=f"{total - done} left" if running else "Start continues")
         elif items:
             self.queue_left.configure(text=f"{total} quests")
-            self.queue_right.configure(text=f"{len(items)} ward{'' if len(items) == 1 else 's'}")
+            blocks = sum(it[1] // wards.AUTOREPEAT_RUNS for it in items) if self._repeat_on() else 0
+            self.queue_right.configure(text=f"{blocks} block{'' if blocks == 1 else 's'} of 10" if blocks
+                                       else f"{len(items)} ward{'' if len(items) == 1 else 's'}")
         else:
             self.queue_left.configure(text="")
             self.queue_right.configure(text="")
@@ -856,7 +894,7 @@ class App(tk.Tk):
         if self._rows_height > 1:
             while lines > 1 and self._lines_height(self._queue_layout(items, now, lines), now) > self._rows_height:
                 lines -= 1
-        key = (tuple(items), now, lines, tuple(self._short_name(it[0]) for it in items))
+        key = (tuple(items), now, lines, tuple(self._short_name(it[0]) for it in items), self._repeat_on())
         if key == getattr(self, "_queue_key", None):
             return  # nothing on the panel would change (e.g. a resize)
         self._queue_key = key
@@ -941,6 +979,10 @@ class App(tk.Tk):
         right = "changed" if changed else "skipped" if skipped else "done" if finished else (f"{runs - done} left" if is_now or done else "")
         tk.Label(inner, text=right, bg=bg, fg=ui.FAINT if finished else ui.MUTED,
                  font=ui.font(9)).grid(row=0, column=2, sticky="ne")
+        plan = self.repeat_plan(runs - done) if self._repeat_on() and not finished else ""
+        if plan:
+            tk.Label(inner, text=plan, bg=bg, fg=ui.BLUE, font=ui.font(8, "bold")).grid(
+                row=1, column=2, sticky="e")
         if is_now and not finished:
             bar = ui.ProgressBar(inner, bg, height=4)
             bar.grid(row=2, column=1, columnspan=2, sticky="ew", pady=(4, 0))
@@ -1039,8 +1081,7 @@ class App(tk.Tk):
         self.shutdown.set(s.get("shutdown", False))
         self.auto_repeat.set(bool(s.get("auto_repeat", False)))
         self.human = pacing.normalise(s.get("human", {}))
-        if hasattr(self, "human_btn"):
-            self.human_btn.configure(text=self._human_text())
+        self._refresh_chips()
         self.delay.set(str(s.get("delay", 60)))
         self.seen_version = s.get("seen_version")
         self.log_folded.set(bool(s.get("activity_folded", False)))
@@ -1073,12 +1114,31 @@ class App(tk.Tk):
             pass  # e.g. the exe sits in a folder you cannot write to: it still runs
 
     def _human_text(self):
-        return "Human-like: " + ("On" if self.human["on"] else "Off")
+        return "≈  Human-like: " + ("On" if self.human["on"] else "Off")
+
+    def _shutdown_text(self):
+        return f"⏻  Shutdown in {self._delay()} s" if self.shutdown.get() else "⏻  Shutdown: Off"
+
+    def _refresh_chips(self):
+        """The footer chips' text and colour: blue for Human-like on, amber
+        for a shutdown to come (it turns the PC off), plain when off."""
+        for btn, text, on, colour in (
+                (getattr(self, "human_btn", None), self._human_text(), self.human["on"], ui.BLUE),
+                (getattr(self, "shutdown_btn", None), self._shutdown_text(), self.shutdown.get(), ui.AMBER)):
+            if btn is None:
+                continue
+            btn.fg = colour if on else ui.MUTED
+            btn.configure(text=text, highlightbackground=colour if on else ui.BORDER)
+            if btn.enabled:
+                btn.configure(fg=btn.fg)
+
+    def _open_shutdown(self):
+        ShutdownWindow(self, self.shutdown, self.delay)
 
     def _open_human(self):
         def saved(values):
             self.human = values
-            self.human_btn.configure(text=self._human_text())
+            self._refresh_chips()
             self._store()
         HumanWindow(self, self.human, saved)
 
