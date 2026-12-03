@@ -12,6 +12,7 @@ template is on screen. Rules whose template image is missing are skipped.
     python bot.py --mode strike --buy-souls --max-refills 5   ...and buy souls with 1 Kaku Gem, up to 5 times
     python bot.py --mode scan                         open every ward, update the ones the game changed or added
     python bot.py --runs 30 --shutdown                stop after 30 quests, then turn the PC off
+    python bot.py --wards 14:30 --breaks              ...pausing now and then, and a few minutes' break every 12-25 quests
     python bot.py --test                              show what it sees once, without tapping
 
 Hotkeys while it runs:  F8 pause / resume,  F10 quit  (Ctrl+C also quits).
@@ -33,6 +34,7 @@ from . import paths
 from .common import Finished, log, shutdown_pc
 from .device import Device
 from .notify import notify_stop
+from .pacing import Pacing
 from .scan import Scan
 from .story import BOOKS, Story
 from .strike import Strike
@@ -202,6 +204,8 @@ def run(args):
         if args.shutdown:
             print("The PC will shut down when the bot stops by itself or because of an error "
                   "(not when you press F10).")
+        if getattr(args, "breaks", False):
+            print("Breaks are on: the bot takes a few minutes' break every 12 to 25 quests.")
         print("Running. F8 = pause/resume, F10 or Ctrl+C = quit.", flush=True)
         {"story": story, "strike": strike, "scan": scan}.get(args.mode, wards).announce()
 
@@ -214,7 +218,32 @@ def run(args):
             print("Actions:", counts, flush=True)
 
 
+def _last_quest(args, wards, cleared):
+    """Whether `cleared` quests is all this session plays."""
+    if args.runs and cleared >= args.runs:
+        return True
+    queue = getattr(wards, "queue", None) if args.mode == "ward" else None
+    return bool(queue) and cleared >= sum(q["runs"] for q in queue)
+
+
+def take_break(seconds):
+    """Wait `seconds` without touching the game (F8 holds the clock, F10
+    ends it). The app follows these exact messages."""
+    minutes = max(1, round(seconds / 60))
+    until = time.strftime("%H:%M", time.localtime(time.time() + seconds))
+    log(f"Taking a break: {minutes} minute{'' if minutes == 1 else 's'}, until about {until}.")
+    left = seconds
+    while left > 0 and not state["quit"]:
+        step = min(1.0, left)
+        time.sleep(step)
+        if not state["paused"]:
+            left -= step
+    if not state["quit"]:
+        log("Break over.")
+
+
 def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=None):
+    pacing = Pacing(getattr(args, "breaks", False))
     default_thr = cfg.get("threshold", 0.85)
     stuck_after = cfg.get("unknown_after_seconds", 45)
     give_up_after = cfg.get("give_up_after_minutes", 10) * 60
@@ -335,6 +364,11 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
                 cleared += 1
                 log(f"Quests cleared this session: {cleared}")
                 {"story": story, "strike": strike}.get(args.mode, wards).cleared(cleared, args.runs)
+                rest = pacing.cleared(last=_last_quest(args, wards, cleared))
+                if rest:
+                    take_break(rest)
+                    last_known, unknown_since = time.time(), None  # a break is not being stuck
+                    continue
         elif time.time() - last_known > stuck_after:
             unknown_since = unknown_since or last_known
             if time.time() - unknown_since > give_up_after:
@@ -353,7 +387,7 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
         # After a tap, give the game time to react. Otherwise look again
         # soon, so a button is tapped shortly after it shows.
         if tapped:
-            time.sleep(cfg.get("interval", 1.0) + random.uniform(0, 0.3))
+            time.sleep(cfg.get("interval", 1.0) + random.uniform(0, 0.3) + pacing.extra_wait())
         else:
             time.sleep(cfg.get("poll_interval", 0.2))
 
@@ -387,6 +421,9 @@ def main(argv=None):
                         "stuck, emulator gone, or an error); not when you quit with F10 / Ctrl+C")
     p.add_argument("--shutdown-delay", type=int, default=60,
                    help="seconds before the shutdown, to give you time to cancel (default 60)")
+    p.add_argument("--breaks", action="store_true",
+                   help="play at a person's pace: now and then wait a little longer after a tap, and take "
+                        "a 3-10 minute break every 12-25 cleared quests")
     p.add_argument("--control", action="store_true",
                    help="read pause / resume commands from stdin (used by the app)")
     p.add_argument("--no-notify", action="store_true",

@@ -10,6 +10,14 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Added
+
+- **Take breaks** (on unless you turn it off): the bot plays at a person's
+  pace. Now and then it waits a little longer after a tap, and every 12 to
+  25 cleared quests it takes a 3 to 10 minute break, shown under the title
+  with the time it ends. Breaks come only after a cleared quest, never in a
+  battle; **Pause** holds a break and **Stop** ends it.
+
 ## [1.8.1] - 2026-12-03
 
 ### Fixed

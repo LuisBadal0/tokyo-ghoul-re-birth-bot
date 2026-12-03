@@ -48,7 +48,8 @@ it takes screenshots over ADB, matches button images (OpenCV) against rules,
 and taps. `tgbot/app.py` is the Tkinter window; it runs the bot
 (`tgbot/bot.py`) as a child process of the same program and follows its log.
 `tgbot/wards.py`, `tgbot/story.py` and `tgbot/strike.py` play the three modes (`tgbot/banner.py`
-notices a ward the game changed), `tgbot/device.py`
+notices a ward the game changed), `tgbot/pacing.py` sets the
+pace of "Take breaks" (`--breaks`), `tgbot/device.py`
 talks to BlueStacks, `tgbot/updater.py` installs signed updates,
 `tgbot/scan.py` is the scan mode behind the app's "Update wards" (it updates
 changed wards and adds new ones), `tgbot/wards.py` also updates a ward it finds

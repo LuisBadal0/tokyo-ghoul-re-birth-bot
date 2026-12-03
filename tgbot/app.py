@@ -296,6 +296,7 @@ class App(tk.Tk):
         self.buy_souls = tk.BooleanVar(value=False)
         self.max_refills = tk.StringVar(value="5")
         self.shutdown = tk.BooleanVar()
+        self.breaks = tk.BooleanVar(value=True)  # play at a person's pace (bot --breaks)
         self.delay = tk.StringVar(value="60")
         self.total = 0  # quests this run will play (0 = open-ended)
         self.stop_reason = None
@@ -526,6 +527,10 @@ class App(tk.Tk):
         foot = tk.Frame(self, bg=ui.BG)
         foot.pack(side="bottom", fill="x", padx=24, pady=(0, 12))
         # Shuts down when the bot stops by itself: done, stuck or an error.
+        breaks = ui.Toggle(foot, "Take breaks", self.breaks, bg=ui.BG)
+        breaks.pack(side="left", padx=(0, 14))
+        ui.Tooltip(breaks, "Play at a person's pace: wait a little longer now and then, and take "
+                           "a 3-10 minute break every 12-25 quests. Applies from the next Start.")
         ui.Toggle(foot, "Shut down the PC when it stops", self.shutdown, bg=ui.BG).pack(side="left")
         tk.Label(foot, text="after", bg=ui.BG, fg=ui.MUTED, font=ui.font(10)).pack(side="left", padx=(12, 6))
         ui.Stepper(foot, self.delay, lo=10, hi=3600, step=10).pack(side="left")
@@ -1025,6 +1030,7 @@ class App(tk.Tk):
         diff = s.get("story_difficulty")
         self.story_diff.set(diff if diff in ("normal", "hard", "hell") else "normal")
         self.shutdown.set(s.get("shutdown", False))
+        self.breaks.set(bool(s.get("breaks", True)))
         self.delay.set(str(s.get("delay", 60)))
         self.seen_version = s.get("seen_version")
         self.log_folded.set(bool(s.get("activity_folded", False)))
@@ -1043,7 +1049,7 @@ class App(tk.Tk):
             "story_book": self.book.get(), "story_difficulty": self.story_diff.get(),
             "strike_runs": self._strike_runs(),
             "strike_buy_souls": self.buy_souls.get(), "strike_max_refills": self._max_refills(),
-            "shutdown": self.shutdown.get(), "delay": self._delay(),
+            "shutdown": self.shutdown.get(), "delay": self._delay(), "breaks": self.breaks.get(),
             "order": self.order, "seen_version": self.seen_version,
             "activity_folded": self.log_folded.get(),
             "wards": {str(n): {"runs": c.runs_value(), "diff": c.diff.get()} for n, c in self.cards.items()},
@@ -1091,6 +1097,8 @@ class App(tk.Tk):
             self.run_pos = self.run_queue.index(todo[0])
             self.total = sum(q["runs"] for q in self.run_queue)
             self.count_base = sum(q["done"] for q in self.run_queue)
+        if self.breaks.get():
+            cmd += ["--breaks"]
         if self.shutdown.get():
             cmd += ["--shutdown", "--shutdown-delay", str(self._delay())]
         return cmd
@@ -1336,6 +1344,12 @@ class App(tk.Tk):
         elif msg.startswith("Paused"):
             self.pill.set("paused")
             self._show_paused(True)
+        elif msg.startswith("Taking a break: "):
+            self.before_break = self.now_lbl.cget("text")
+            until = re.search(r"until about (\d\d:\d\d)", msg)
+            self.now_lbl.configure(text=f"On a break until {until.group(1)}" if until else "On a break")
+        elif msg.startswith("Break over"):
+            self.now_lbl.configure(text=getattr(self, "before_break", "") or "Playing")
         elif msg.startswith("Resumed"):
             self.pill.set("running")
             self._show_paused(False)
