@@ -10,6 +10,15 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Changed
+
+- **Auto-repeat** is a card under the Queue, and with it on each ward in the
+  Queue shows how it will be played (`4 × 10`, `2 × 10 + 5`) and the Queue
+  how many blocks of 10 there are.
+- **Shut down the PC when it stops** is now the **Shutdown** chip next to
+  **Human-like**: it opens a small **When the bot stops** window, and turns
+  amber with the delay ("Shutdown in 60 s") while it is on.
+
 ## [1.9.0] - 2026-12-03
 
 ### Added
