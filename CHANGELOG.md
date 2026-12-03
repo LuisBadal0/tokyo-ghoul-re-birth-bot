@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-03
+
 ### Changed
 
 - **Strike** plays on the ward it is on when you press Start, keeping its
