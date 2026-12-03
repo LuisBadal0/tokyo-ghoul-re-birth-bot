@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.9.3] - 2026-12-03
+
 ### Changed
 
 - **Strike** knows every ATK bonus from x1.1 to x1.4 in the Strike list and
