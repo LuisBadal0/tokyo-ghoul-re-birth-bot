@@ -25,6 +25,10 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   again: each block of 10 counts as one toward a break, and the break or the
   stop comes on the AutoRepeat Summary, before Next. Before, a queue played
   in blocks never took a break and never stopped at the time limit.
+- **Auto-repeat x10** goes on after a block's AutoRepeat Summary. The bot
+  tapped the middle of the screen, which missed Next on the summary's first
+  page (it sits on the right), and after 25 taps it stopped as stuck. It now
+  taps Next where it is on both pages.
 
 ## [1.9.0] - 2026-12-03
 
