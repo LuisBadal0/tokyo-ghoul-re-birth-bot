@@ -228,6 +228,12 @@ def _last_quest(args, wards, cleared):
     return bool(queue) and cleared >= sum(q["runs"] for q in queue)
 
 
+def _time_limit(args):
+    hours = args.max_hours
+    log(f"Played for {hours:g} hour{'' if hours == 1 else 's'}, the limit you set. Stopping.")
+    return "time_limit"
+
+
 def take_break(seconds):
     """Wait `seconds` without touching the game (F8 holds the clock, F10
     ends it). The app follows these exact messages."""
@@ -342,6 +348,16 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
                     quest_running = False
                     log(f"Quests cleared this session: {cleared}")
                     wards.cleared(cleared, args.runs)
+                    # The block is over and the game waits on its Summary: the
+                    # block counts as one toward a break, and the break or the
+                    # time limit comes here, before Next.
+                    last = _last_quest(args, wards, cleared)
+                    if pacing.time_up() and not last:
+                        return _time_limit(args)
+                    rest = pacing.cleared(last=last)
+                    if rest:
+                        take_break(rest)
+                        last_known, unknown_since = time.time(), None
             if action in actions:
                 try:
                     change = actions[action]()
@@ -378,9 +394,7 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
                 {"story": story, "strike": strike}.get(args.mode, wards).cleared(cleared, args.runs)
                 in_block = getattr(wards, "in_block", False)  # the game plays on by itself: no break
                 if pacing.time_up() and not in_block and not _last_quest(args, wards, cleared):
-                    hours = args.max_hours
-                    log(f"Played for {hours:g} hour{'' if hours == 1 else 's'}, the limit you set. Stopping.")
-                    return "time_limit"
+                    return _time_limit(args)
                 rest = 0 if in_block else pacing.cleared(last=_last_quest(args, wards, cleared))
                 if rest:
                     take_break(rest)

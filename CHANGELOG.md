@@ -10,6 +10,13 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- With **Auto-repeat x10**, **Human-like** breaks and the time limit work
+  again: each block of 10 counts as one toward a break, and the break or the
+  stop comes on the AutoRepeat Summary, before Next. Before, a queue played
+  in blocks never took a break and never stopped at the time limit.
+
 ## [1.9.0] - 2026-12-03
 
 ### Added

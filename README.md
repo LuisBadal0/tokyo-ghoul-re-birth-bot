@@ -91,7 +91,9 @@ the team screen: a ward with 10 or more runs left is played 10 at a time by
 the game (40 runs = 4 blocks), and the rest one by one with the button off
 (25 runs = 2 blocks, then 5 single runs). While a block plays, the bot leaves
 the button and the ward alone, and counts the block when the **AutoRepeat
-Summary** shows, then taps Next.
+Summary** shows, then taps Next. For **Human-like** breaks a block counts as
+one, like a single run: the break (and the time limit) comes on the Summary,
+before Next.
 
 **Human-like: On** (next to the shutdown switch) opens **Human-like
 behaviour**, which makes the bot play at a person's pace. **Play like a
