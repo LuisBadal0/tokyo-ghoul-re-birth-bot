@@ -10,8 +10,8 @@ Plays Tokyo Ghoul: re Birth in BlueStacks for you:
 - **Territory wards**: plays a list of wards, e.g. ward #14 thirty times,
   then ward #2 fifty times, choosing the difficulty for each and moving
   between wards through **Territory → Incident**.
-- **Strike**: opens the Strike ward with the highest ATK bonus (x1.4 when a
-  ward has it, else x1.2), sets the **Soul Bonus** to x5 and fights the **Strong**
+- **Strike**: opens the Strike ward with the highest ATK bonus (x1.1 to
+  x1.4), sets the **Soul Bonus** to x5 and fights the **Strong**
   opponent, again and again until you have fewer than 5 souls, or, if you turn
   it on, buys 5 souls for 1 Kaku Gem and carries on.
 
@@ -239,7 +239,9 @@ the game to react; when there is nothing to tap it looks again after
 - **Strike**: from another tab it taps **Territory**, then **Strike**. In the
   Strike list it opens the **Details** of the row whose yellow line reads
   "Multiplies the ATK of ... allies by" with the highest multiplier: 1.4 (for
-  ghoul, human or all allies) when a row has it, else 1.2. On the ward's screen it taps **>**
+  ghoul, human or all allies) when a row has it, else 1.3, 1.2 or 1.1. It
+  reads the last digit of each line; one it has no picture of is taken as
+  1.3, the only one not captured yet. On the ward's screen it taps **>**
   until all five Soul Bonus flames are lit, then checks the soul count reads
   x5; with fewer than 5 souls it stops there, before **Rematch**. The game
   now shows a soul panel there instead: a red flame and the souls left ("x7",

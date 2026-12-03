@@ -10,6 +10,13 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Changed
+
+- **Strike** knows every ATK bonus from x1.1 to x1.4 in the Strike list and
+  opens the ward with the highest. Before, it only knew x1.4 and x1.2, and
+  with only an x1.1 or x1.3 ward it stopped with "No ward in Strike has an
+  ATK bonus".
+
 ## [1.9.2] - 2026-12-03
 
 ### Changed
