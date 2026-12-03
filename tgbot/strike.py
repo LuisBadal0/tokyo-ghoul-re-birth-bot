@@ -7,10 +7,12 @@ the bot opens the row whose line ends in the highest multiplier: 1.4 when a
 row has it, else 1.2. On the ward's screen it sets the Soul Bonus to five lit
 flames and presses Rematch, then Commence Strike, and picks the Strong
 opponent (modes/strike.json); after the results the game comes back to the
-same ward's screen and it goes again.
+same ward's screen and it goes again. A ward screen already open when the
+bot starts is played as it is, keeping its Win Streak.
 
 Each run with the x5 bonus uses 5 souls, which refill over time. With fewer
-than 5, Rematch opens "Recover Souls?", then "Confirm Soul Recovery" (1 Kaku
+than 5 the game hides the flames and shows a red flame, "x0" and the time
+until they refill (strike_souls_out); Rematch then opens "Recover Souls?", then "Confirm Soul Recovery" (1 Kaku
 Gem for 5 souls). By default the bot stops before Rematch and never opens
 that offer. With buying turned on (--buy-souls) it presses Rematch anyway,
 answers Yes to both, up to --max-refills times, and only when the price
@@ -23,8 +25,6 @@ import cv2
 
 from .common import Finished, log
 from .vision import find, save_unknown
-
-BACK_BUTTON = (60, 1840)
 
 # The Strike list: the yellow bonus line sits above the row's Details button.
 LIST_REGION = [440, 560, 1060, 1500]
@@ -39,6 +39,8 @@ FLAME_Y = 1520
 SOUL_RIGHT = (858, 1516)  # the > arrow: one more flame
 SOUL_COUNT_REGION = [480, 1320, 640, 1400]  # "x5" next to the soul icon
 REMATCH = (546, 1640)
+# Fewer than 5 souls: the red flame left of "x0" and the refill timer.
+SOULS_OUT_REGION = [420, 1300, 620, 1420]
 # A popup over the ward's screen (or one still fading in) dims it: the soul
 # panel reads brightness about 90 normally and under 20 behind a popup.
 PANEL_REGION = (1330, 1460, 140, 940)  # y1, y2, x1, x2
@@ -86,6 +88,11 @@ def dimmed(screen):
     return cv2.cvtColor(screen[y1:y2, x1:x2], cv2.COLOR_BGR2HSV)[:, :, 2].mean() < DIMMED_BELOW
 
 
+def out_of_souls(screen, template, threshold=0.9):
+    """True when the soul panel shows the red flame and refill timer."""
+    return find(screen, template, threshold, SOULS_OUT_REGION) is not None
+
+
 def has_five_souls(screen, template, threshold=0.95):
     """True when the soul count reads x5. Any other count (x0 scores about
     0.78) is treated as too few, so the bot stops rather than risk the
@@ -104,15 +111,13 @@ class Strike:
         self.templates = templates
         self.souls_tpl = templates.get("soul_count_5")
         self.cost_tpl = templates.get("soul_cost_1_gem")
+        self.out_tpl = templates.get("strike_souls_out")
         self.buy_souls = buy_souls
         self.max_refills = max_refills  # 0 = no limit
         self.refills = 0      # souls bought this session
         self.buying = False   # Rematch was pressed to open the soul offer
         self.finish = None    # stop once back on the ward screen
         self.waits = 0        # screenshots in a row with a popup over the ward's screen
-        # Only a ward opened from the list is known to have the best bonus; a ward
-        # screen that was open when the bot started is left for the list.
-        self.entered = False
         self.bonus_tries = 0
 
     def announce(self):
@@ -130,7 +135,6 @@ class Strike:
             log("No ward in Strike has an ATK bonus (or the event is over). Stopping.")
             raise Finished("no_strike_ward")
         multiplier, y = best
-        self.entered = True
         self.bonus_tries = 0
         return {"tap_at": (DETAILS_X, y), "label": f"open_strike_ward (x{multiplier} ATK)"}
 
@@ -149,9 +153,8 @@ class Strike:
             return {"tap": False, "label": "wait_for_popup", "name": "wait_for_popup"}
         self.waits = 0
         self.buying = False
-        if not self.entered:
-            label = "back_to_strike_list"
-            return {"tap_at": BACK_BUTTON, "label": label, "name": label}
+        if out_of_souls(screen, self.out_tpl):
+            return self._too_few_souls()
         lit = lit_flames(screen)
         if lit < 5:
             self.bonus_tries += 1
@@ -163,18 +166,22 @@ class Strike:
             return {"tap_at": SOUL_RIGHT, "label": f"{label} ({lit}/5 lit)", "name": label}
         self.bonus_tries = 0
         if not has_five_souls(screen, self.souls_tpl):
-            if self._may_buy():
-                self.buying = True  # Rematch opens the soul offer
-                label = "rematch_to_buy_souls"
-                return {"tap_at": REMATCH, "label": f"{label} (fewer than 5 souls)", "name": label}
-            if self.buy_souls:
-                log(f"Fewer than 5 souls left, and {self.refills} refill{'' if self.refills == 1 else 's'} "
-                    "bought: the limit is reached. Stopping.")
-            else:
-                log("Fewer than 5 souls left for the x5 Soul Bonus. They refill over time; "
-                    "buying souls with Kaku gems is off. Stopping.")
-            raise Finished("no_souls")
+            return self._too_few_souls()
         return {"tap_at": REMATCH, "label": "rematch (Soul Bonus x5)"}
+
+    def _too_few_souls(self):
+        """Rematch to open the soul offer when buying, else stop."""
+        if self._may_buy():
+            self.buying = True  # Rematch opens the soul offer
+            label = "rematch_to_buy_souls"
+            return {"tap_at": REMATCH, "label": f"{label} (fewer than 5 souls)", "name": label}
+        if self.buy_souls:
+            log(f"Fewer than 5 souls left, and {self.refills} refill{'' if self.refills == 1 else 's'} "
+                "bought: the limit is reached. Stopping.")
+        else:
+            log("Fewer than 5 souls left for the x5 Soul Bonus. They refill over time; "
+                "buying souls with Kaku gems is off. Stopping.")
+        raise Finished("no_souls")
 
     def recover_souls(self):
         """ "You do not have enough Souls. Recover Souls?" """

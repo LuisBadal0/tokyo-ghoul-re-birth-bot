@@ -85,7 +85,6 @@ class StrikeScreenTests(unittest.TestCase):
         self.assertEqual(x, strike.DETAILS_X)
         self.assertLess(abs(y - 952), 15)
         self.assertIn("x1.2", change["label"])
-        self.assertTrue(self.strike.entered)
 
     def test_a_list_with_no_bonus_stops(self):
         with self.assertRaises(Finished) as done:
@@ -119,10 +118,6 @@ class StrikeScreenTests(unittest.TestCase):
         screen = ward_screen("strike_souls_5_bonus_3.png")
         self.assertEqual(strike.lit_flames(screen), 3)
         self.assertEqual(self.strike.strike_ward(screen)["tap_at"], strike.SOUL_RIGHT)
-
-    def test_a_ward_screen_open_at_start_goes_back_to_the_list(self):
-        # Only a ward opened from the list is known to be the x1.4 one.
-        self.assertEqual(self.strike.strike_ward(ward_screen())["tap_at"], strike.BACK_BUTTON)
 
     def test_each_screen_hits_its_strike_rule(self):
         cfg = bot.load_rules(paths.RULES, "strike")

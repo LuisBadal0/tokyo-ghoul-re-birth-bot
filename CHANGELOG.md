@@ -10,6 +10,19 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Changed
+
+- **Strike** plays on the ward it is on when you press Start, keeping its
+  Win Streak, instead of going back to the Strike list first.
+
+### Fixed
+
+- **Strike** knows the ward's screen when you are out of souls. The game now
+  shows a red flame, "x0" and the time until the souls refill there instead
+  of the Soul Bonus flames, and the bot sat on it until it gave up. Now it
+  stops right away, or with **Buy 5 souls for 1 Kaku Gem** on, buys them
+  and carries on.
+
 ## [1.9.1] - 2026-12-03
 
 ### Changed
