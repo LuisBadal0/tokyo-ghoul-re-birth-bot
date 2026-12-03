@@ -10,6 +10,13 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- The bot finds a ward in **Territory > Incident** whether its "#NN" shows
+  white on grey or yellow on red. Before, a ward could go missing from the
+  list ("not in the Incident list"), as ward #17 did after **Update wards**
+  saved it in red.
+
 ## [1.8.0] - 2026-12-02
 
 ### Changed

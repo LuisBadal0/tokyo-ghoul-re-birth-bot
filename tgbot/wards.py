@@ -3,9 +3,10 @@
 The Incident list (Territory > Incident) has one row per ward with an active
 incident, sorted by capture rate, so the order changes. Each row shows
 "Ward #NN" on the left and a Details button on the right; a row's ward is
-whichever label in data/wards/labels matches it best. Every label must stay
-there (even for wards hidden in the app) so look-alikes such as #3 and #8
-are told apart.
+whichever label in data/wards/labels (or one the bot saved) matches it best,
+by its text, whether the row shows it white on grey or yellow on red. Every
+label must stay there (even for wards hidden in the app) so look-alikes such
+as #3 and #8 are told apart.
 
 data/wards/wards.json holds what each ward is ("Purple Kagune Ward", ...);
 the app lists only the wards in it: colour wards by the colour in that name,
@@ -62,9 +63,19 @@ def game_info():
 
 
 def load_pictures():
-    """(labels, headers) {ward number: image}: yours over the shipped ones."""
-    return (load_numbered(paths.WARD_LABELS, paths.USER_WARD_LABELS),
-            load_numbered(paths.WARD_HEADERS, paths.USER_WARD_HEADERS))
+    """(labels, headers). labels: {ward number: [images]}, the shipped "#NN"
+    and yours, both kept: a scan can save a row that looked different for a
+    while (highlighted), and the row is still that ward when it looks as usual
+    again. headers: {ward number: image}, yours over the shipped ones."""
+    labels = {}
+    folders = [paths.WARD_LABELS]
+    if not paths.same(paths.USER_WARD_LABELS, paths.WARD_LABELS):
+        folders.append(paths.USER_WARD_LABELS)
+    for folder in folders:
+        for n, image in load_numbered(folder).items():
+            if image is not None:
+                labels.setdefault(n, []).append(image)
+    return labels, load_numbered(paths.WARD_HEADERS, paths.USER_WARD_HEADERS)
 
 
 def load_info():
@@ -211,6 +222,29 @@ LABEL_W, LABEL_H = 115, 50  # a saved "#NN" label
 SAME_LABEL = 0.97
 
 
+def _label_text(image):
+    """A "#NN" label as its text alone. The game draws it white on grey, or
+    yellow on red with a cyan dot for a while: the darker of red and green
+    keeps white and yellow text bright and turns grey, red and cyan dark, so
+    both looks of a label compare as the same (0.976 for #17), while different
+    wards still score as before (0.94 at most)."""
+    return np.ascontiguousarray(image[:, :, 1:].min(axis=2))
+
+
+def match_label(area, labels):
+    """(ward, (x, y) of its label inside `area`) for the saved label that
+    matches best, or (None, None) when none is the row's own. `labels` maps a
+    ward to one image or a list of them (every look saved for it)."""
+    found, best, where = None, SAME_LABEL, None
+    area = _label_text(area)
+    for n, pictures in labels.items():
+        for image in (pictures if isinstance(pictures, list) else [pictures]):
+            _, score, _, at = cv2.minMaxLoc(cv2.matchTemplate(area, _label_text(image), cv2.TM_CCOEFF_NORMED))
+            if score > best:
+                found, best, where = n, score, at
+    return found, where
+
+
 def list_rows(screen, details_tpl, labels):
     """The whole rows of the Incident list on screen, top to bottom:
     [(y of its Details button, ward or None if no saved label matches,
@@ -219,11 +253,7 @@ def list_rows(screen, details_tpl, labels):
     for dy in details_rows(screen, details_tpl):
         if dy - 80 < LIST_TOP or dy + 15 > LIST_BOTTOM:
             continue  # label cut off at the edge of the list
-        area = screen[dy - 80:dy + 10, 70:205]
-        ward = best_match(area, labels, SAME_LABEL)
-        where = None
-        if ward is not None:
-            _, _, _, where = cv2.minMaxLoc(cv2.matchTemplate(area, labels[ward], cv2.TM_CCOEFF_NORMED))
+        ward, where = match_label(screen[dy - 80:dy + 10, 70:205], labels)
         rows.append((dy, ward, where))
     return rows
 
@@ -237,14 +267,7 @@ def cut_label(screen, dy, where):
 
 def visible_wards(screen, details_tpl, labels):
     """{ward number: (x, y) of its Details button} for rows on screen."""
-    found = {}
-    for dy in details_rows(screen, details_tpl):
-        if dy - 80 < LIST_TOP or dy + 15 > LIST_BOTTOM:
-            continue  # label cut off at the edge of the list
-        ward = best_match(screen[dy - 80:dy + 10, 70:205], labels, SAME_LABEL)
-        if ward is not None:
-            found[ward] = (795, dy)
-    return found
+    return {ward: (795, dy) for dy, ward, _ in list_rows(screen, details_tpl, labels) if ward is not None}
 
 
 def scroll_to_top(dev):
