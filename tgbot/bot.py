@@ -191,7 +191,7 @@ def run(args):
 
     dev = Device(args.device, force_mouse=args.mouse)
     story = Story(templates, default_thr, args.book, args.story_difficulty)
-    wards = Wards(templates, args.wards, args.difficulty)
+    wards = Wards(templates, args.wards, args.difficulty, getattr(args, "auto_repeat", False))
     strike = Strike(templates, args.buy_souls, args.max_refills)
     scan = Scan(templates)
     if not args.test:
@@ -326,6 +326,7 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
                 "next_episode": lambda: story.next_episode(screen),
                 "ward_screen": lambda: wards.ward_screen(screen, cleared),
                 "open_ward": lambda: wards.open_ward(dev, cleared),
+                "begin_battle": lambda: wards.begin_battle(screen, cleared) if args.mode == "ward" else {},
                 "strike_list": lambda: strike.strike_list(screen),
                 "strike_ward": lambda: strike.strike_ward(screen),
                 "recover_souls": lambda: strike.recover_souls(),
@@ -334,6 +335,13 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
                 "scan_ward": lambda: scan.scan_ward(screen),
             }
             action = rule.get("action")
+            if action == "autorepeat_done" and wards is not None and args.mode == "ward":
+                counted = wards.autorepeat_done(cleared)
+                if counted != cleared:
+                    cleared = counted
+                    quest_running = False
+                    log(f"Quests cleared this session: {cleared}")
+                    wards.cleared(cleared, args.runs)
             if action in actions:
                 try:
                     change = actions[action]()
@@ -368,11 +376,12 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
                 cleared += 1
                 log(f"Quests cleared this session: {cleared}")
                 {"story": story, "strike": strike}.get(args.mode, wards).cleared(cleared, args.runs)
-                if pacing.time_up() and not _last_quest(args, wards, cleared):
+                in_block = getattr(wards, "in_block", False)  # the game plays on by itself: no break
+                if pacing.time_up() and not in_block and not _last_quest(args, wards, cleared):
                     hours = args.max_hours
                     log(f"Played for {hours:g} hour{'' if hours == 1 else 's'}, the limit you set. Stopping.")
                     return "time_limit"
-                rest = pacing.cleared(last=_last_quest(args, wards, cleared))
+                rest = 0 if in_block else pacing.cleared(last=_last_quest(args, wards, cleared))
                 if rest:
                     take_break(rest)
                     last_known, unknown_since = time.time(), None  # a break is not being stuck
@@ -440,6 +449,9 @@ def main(argv=None):
                    help="story difficulty; default: the one that is selected")
     p.add_argument("--difficulty", default="A", choices=sorted(DIFFICULTY_X),
                    help="ward difficulty when --wards does not give one (default A)")
+    p.add_argument("--auto-repeat", action="store_true",
+                   help="ward queue: when 10 or more runs of a ward are left, turn on the game's AutoRepeat "
+                        "and let it play 10 at a time; fewer are played one by one")
     p.add_argument("--buy-souls", action="store_true",
                    help="strike: when fewer than 5 souls are left, buy 5 for 1 Kaku Gem (only at that price) "
                         "instead of stopping")

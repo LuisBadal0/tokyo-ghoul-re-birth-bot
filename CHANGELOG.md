@@ -12,6 +12,10 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ### Added
 
+- **Auto-repeat x10** (under the Queue): the bot turns on the game's new
+  AutoRepeat button and lets the game play 10 runs at a time. A ward with 40
+  runs plays 4 blocks; one with 25 plays 2 blocks, then 5 runs one by one.
+
 - **Human-like behaviour** (the **Human-like** button next to the shutdown
   switch, on unless you turn it off): the bot plays at a person's pace. Set
   how often a tap waits longer and for how long, how often it takes a break

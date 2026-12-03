@@ -1,0 +1,193 @@
+"""Auto-repeat: with --auto-repeat (the app's "Auto-repeat x10") a ward with
+10 or more runs left is played 10 at a time by the game's AutoRepeat button;
+the rest one by one (40 runs = 4 blocks, 25 = 2 blocks and 5 single runs).
+
+During a block the game goes through the screens by itself: the bot never
+touches the button, never leaves the ward, takes no break, and counts the
+whole block when the "AutoRepeat Summary" shows.
+
+Offline: screens are built from the button images, the emulator is a fake,
+and nothing is tapped.
+"""
+import contextlib
+import io
+import types
+import unittest
+from unittest import mock
+
+import numpy as np
+
+from tgbot import bot, wards
+from tgbot.vision import load_templates
+
+TEMPLATES = load_templates()
+
+
+def paste(screen, image, x, y):
+    h, w = image.shape[:2]
+    screen[y:y + h, x:x + w] = image
+
+
+def team_screen(button, toast=False):
+    """The team screen: the AutoRepeat button ("on", "off" or None) and Begin Battle."""
+    screen = np.zeros((1920, 1080, 3), np.uint8)
+    if button:
+        image = TEMPLATES[f"autorepeat_{button}"]
+        h, w = image.shape[:2]
+        paste(screen, image, wards.AUTOREPEAT_BUTTON[0] - w // 2, wards.AUTOREPEAT_BUTTON[1] - h // 2)
+    paste(screen, TEMPLATES["begin_battle"], 420, 1600)
+    if toast:
+        paste(screen, TEMPLATES["autorepeat_toast"], 370, 150)
+    return screen
+
+
+def summary_screen():
+    screen = np.zeros((1920, 1080, 3), np.uint8)
+    paste(screen, TEMPLATES["autorepeat_summary"], 40, 52)
+    return screen
+
+
+def queue(*items, auto=True):
+    with mock.patch.object(wards, "log"):
+        return wards.Wards(TEMPLATES, list(items), "A", autorepeat=auto)
+
+
+class ButtonTests(unittest.TestCase):
+    def test_the_button_reads_on_or_off_and_nothing_without_it(self):
+        w = queue("23:40")
+        self.assertEqual(w.autorepeat_state(team_screen("on")), "on")
+        self.assertEqual(w.autorepeat_state(team_screen("off")), "off")
+        self.assertIsNone(w.autorepeat_state(team_screen(None)))
+
+
+class BlockTests(unittest.TestCase):
+    def setUp(self):
+        patch = mock.patch.object(wards, "log", side_effect=lambda line: self.logged.append(line))
+        self.logged = []
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_with_10_runs_left_it_turns_the_button_on_then_begins(self):
+        w = queue("23:40")
+        self.assertEqual(w.begin_battle(team_screen("off"), cleared=0)["tap_at"], wards.AUTOREPEAT_BUTTON)
+        self.assertEqual(w.begin_battle(team_screen("on"), cleared=0), {})  # Begin Battle
+        self.assertTrue(w.in_block)
+        self.assertIn("Ward #23", self.logged[-1])
+        self.assertIn("Auto-repeat, 10 runs (30 left after it)", self.logged[-1])
+
+    def test_during_a_block_the_bot_leaves_the_button_and_the_ward_alone(self):
+        w = queue("23:10")
+        w.begin_battle(team_screen("on"), cleared=0)
+        # 10 runs counted before the summary: still in the block, no leaving.
+        self.assertEqual(w.ward_screen(np.zeros((1920, 1080, 3), np.uint8), cleared=10), {})
+        self.assertEqual(w.begin_battle(team_screen("on", toast=True), cleared=10), {})
+
+    def test_the_summary_counts_the_whole_block(self):
+        w = queue("23:40")
+        w.begin_battle(team_screen("on"), cleared=0)
+        self.assertEqual(w.autorepeat_done(cleared=7), 10)  # 3 results went by unseen
+        self.assertFalse(w.in_block)
+        self.assertEqual(w.autorepeat_done(cleared=10), 10)  # no block in play: as counted
+
+    def test_40_runs_are_4_blocks(self):
+        w = queue("23:40")
+        cleared = 0
+        for block in range(4):
+            with self.subTest(block=block):
+                self.assertEqual(w.begin_battle(team_screen("on"), cleared), {})
+                self.assertTrue(w.in_block)
+                cleared = w.autorepeat_done(cleared)
+        self.assertEqual(cleared, 40)
+
+    def test_fewer_than_10_left_are_played_one_by_one_with_the_button_off(self):
+        w = queue("23:25")
+        cleared = 0
+        for _ in range(2):
+            w.begin_battle(team_screen("on"), cleared)
+            cleared = w.autorepeat_done(cleared)
+        self.assertEqual(cleared, 20)
+        # 5 left: the button is still on from the block, so it is turned off.
+        self.assertEqual(w.begin_battle(team_screen("on"), cleared)["tap_at"], wards.AUTOREPEAT_BUTTON)
+        self.assertEqual(w.begin_battle(team_screen("off"), cleared), {})
+        self.assertFalse(w.in_block)
+
+    def test_a_block_it_did_not_start_is_left_to_the_game(self):
+        w = queue("23:5")
+        self.assertEqual(w.begin_battle(team_screen("on", toast=True), cleared=0), {})
+        self.assertFalse(w.in_block)
+
+    def test_a_button_that_will_not_turn_on_means_one_by_one(self):
+        w = queue("23:40")
+        taps = [w.begin_battle(team_screen("off"), 0) for _ in range(4)]
+        self.assertEqual([t.get("tap_at") for t in taps], [wards.AUTOREPEAT_BUTTON] * 3 + [None])
+        self.assertIn("will not turn on", self.logged[-1])
+        self.assertEqual(w.begin_battle(team_screen("off"), 0), {})
+
+    def test_off_or_without_a_queue_it_never_touches_the_button(self):
+        for w in (queue("23:40", auto=False), wards.Wards(TEMPLATES, None, "A", autorepeat=True)):
+            with self.subTest(w=w):
+                self.assertEqual(w.begin_battle(team_screen("off"), 0), {})
+
+
+class LoopTests(unittest.TestCase):
+    def run_loop(self, w, screen, cleared_rule=False, **options):
+        dev = types.SimpleNamespace(taps=[], screenshot=lambda: screen)
+        dev.tap = lambda x, y: dev.taps.append((x, y))
+        cfg = bot.load_rules(bot.paths.RULES, "ward")
+        rules = [r for r in cfg["rules"] if r["name"] in ("autorepeat_summary", "quest_cleared")]
+        args = types.SimpleNamespace(test=False, runs=None, mode="ward", **options)
+        saved, waits = dict(bot.state), []
+
+        def sleep(seconds):
+            waits.append(seconds)
+            if len(waits) >= 2:
+                bot.state["quit"] = True
+        try:
+            bot.state.update(quit=False, paused=False)
+            with mock.patch.object(bot.time, "sleep", side_effect=sleep), \
+                    mock.patch.object(wards, "log"), \
+                    contextlib.redirect_stdout(io.StringIO()) as out:
+                bot._loop(args, cfg, dev, rules, TEMPLATES, mock.Mock(), w, None, {})
+        finally:
+            bot.state.clear()
+            bot.state.update(saved)
+        return dev.taps, out.getvalue()
+
+    def test_the_summary_counts_the_block_and_taps_next(self):
+        w = queue("23:40")
+        w.begin_battle(team_screen("on"), cleared=0)
+        taps, out = self.run_loop(w, summary_screen())
+        self.assertIn("Quests cleared this session: 10", out)
+        self.assertFalse(w.in_block)
+        x, y = taps[0]
+        self.assertTrue(abs(x - 540) <= 6 and abs(y - 1860) <= 6)  # Next
+
+
+class OptionTests(unittest.TestCase):
+    def test_the_bot_takes_auto_repeat(self):
+        captured = []
+        with mock.patch.object(bot, "run", side_effect=lambda args: captured.append(args) or "quit"), \
+                contextlib.redirect_stdout(io.StringIO()):
+            bot.main(["--wards", "23:40", "--auto-repeat"])
+        self.assertTrue(captured[0].auto_repeat)
+
+    def test_the_app_starts_the_bot_with_it(self):
+        from tgbot.app import App
+
+        class Var:
+            def __init__(self, value):
+                self.value = value
+
+            def get(self):
+                return self.value
+
+        card = types.SimpleNamespace(runs_value=lambda: 40, diff=Var("A"))
+        for on in (True, False):
+            app = types.SimpleNamespace(mode=Var("wards"), order=[23], cards={23: card}, human={"on": False},
+                                        shutdown=Var(False), auto_repeat=Var(on), program=lambda: ["bot"])
+            with self.subTest(on=on):
+                self.assertEqual("--auto-repeat" in App._command(app), on)
+
+
+if __name__ == "__main__":
+    unittest.main()

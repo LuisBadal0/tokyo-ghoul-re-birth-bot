@@ -297,6 +297,7 @@ class App(tk.Tk):
         self.buy_souls = tk.BooleanVar(value=False)
         self.max_refills = tk.StringVar(value="5")
         self.shutdown = tk.BooleanVar()
+        self.auto_repeat = tk.BooleanVar(value=False)  # ward queue: the game's AutoRepeat, 10 runs at a time
         self.human = pacing.normalise({})  # how the bot plays at a person's pace (tgbot/human.py)
         self.delay = tk.StringVar(value="60")
         self.total = 0  # quests this run will play (0 = open-ended)
@@ -780,6 +781,10 @@ class App(tk.Tk):
         foot = tk.Frame(panel, bg=ui.PANEL)
         foot.pack(side="bottom", fill="x", padx=12, pady=(4, 10))
         tk.Frame(panel, bg=ui.BORDER, height=1).pack(side="bottom", fill="x", padx=12)
+        repeat = ui.Toggle(panel, "Auto-repeat x10", self.auto_repeat)
+        repeat.pack(side="bottom", anchor="w", padx=12, pady=(4, 8))
+        ui.Tooltip(repeat, "Uses the game's AutoRepeat: a ward with 10 or more runs left plays 10 at a "
+                           "time (40 runs = 4 blocks); the rest one by one.")
         self.queue_left = tk.Label(foot, bg=ui.PANEL, fg=ui.TEXT, font=ui.font(10, "bold"))
         self.queue_left.pack(side="left")
         self.queue_right = tk.Label(foot, bg=ui.PANEL, fg=ui.MUTED, font=ui.font(9))
@@ -1032,6 +1037,7 @@ class App(tk.Tk):
         diff = s.get("story_difficulty")
         self.story_diff.set(diff if diff in ("normal", "hard", "hell") else "normal")
         self.shutdown.set(s.get("shutdown", False))
+        self.auto_repeat.set(bool(s.get("auto_repeat", False)))
         self.human = pacing.normalise(s.get("human", {}))
         if hasattr(self, "human_btn"):
             self.human_btn.configure(text=self._human_text())
@@ -1054,6 +1060,7 @@ class App(tk.Tk):
             "strike_runs": self._strike_runs(),
             "strike_buy_souls": self.buy_souls.get(), "strike_max_refills": self._max_refills(),
             "shutdown": self.shutdown.get(), "delay": self._delay(), "human": self.human,
+            "auto_repeat": self.auto_repeat.get(),
             "order": self.order, "seen_version": self.seen_version,
             "activity_folded": self.log_folded.get(),
             "wards": {str(n): {"runs": c.runs_value(), "diff": c.diff.get()} for n, c in self.cards.items()},
@@ -1108,6 +1115,8 @@ class App(tk.Tk):
                                "base": done.get(n, 0), "done": done.get(n, 0)} for n in self.order]
             todo = [q for q in self.run_queue if q["done"] < q["runs"]]
             cmd += ["--wards"] + [f"{q['ward']}:{q['runs'] - q['done']}:{q['diff']}" for q in todo]
+            if self.auto_repeat.get():
+                cmd += ["--auto-repeat"]
             self.run_pos = self.run_queue.index(todo[0])
             self.total = sum(q["runs"] for q in self.run_queue)
             self.count_base = sum(q["done"] for q in self.run_queue)
