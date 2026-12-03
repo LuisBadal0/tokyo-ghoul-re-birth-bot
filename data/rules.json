@@ -35,6 +35,7 @@
     { "name": "auto_battle_on",  "template": "auto_off",          "region": [0, 1800, 260, 1920],
       "requires": ["battle_menu"], "cooldown": 5, "threshold": 0.97,
       "_comment": "Grey AUTO scores 1.00; the red one (Auto already on) with its blinking text scores 0.925" },
-    { "name": "in_battle",      "template": "battle_menu",       "tap": false, "cooldown": 0 }
+    { "name": "in_battle",      "template": "battle_menu",       "tap": false, "cooldown": 0, "action": "battle",
+      "_comment": "In an Auto-repeat block, reads the battle's N/10 counter for the runs done (tgbot/wards.py)" }
   ]
 }

@@ -372,6 +372,11 @@ AUTOREPEAT_RUNS = 10
 AUTOREPEAT_BUTTON = (540, 1525)   # centre of the OFF / ON button
 AUTOREPEAT_REGION = (380, 1480, 700, 1570)
 AUTOREPEAT_TOAST_REGION = (300, 100, 780, 260)
+# In each battle of a block the game shows "N/10 ON" above MENU. The numbers
+# differ only in their first digits, so a reading must win by a margin.
+COUNTER_REGION = (880, 1760, 1080, 1835)
+COUNTER_THRESHOLD = 0.95
+COUNTER_MARGIN = 0.03
 
 
 class Wards:
@@ -387,6 +392,7 @@ class Wards:
         self.templates = templates
         self.autorepeat = autorepeat and bool(queue_items)
         self.block = None        # quests cleared when the Auto-repeat block in play began
+        self.block_run = None    # the block's run last read in battle ("N/10")
         self.toggle_tries = 0    # taps on the button that did not change it
         self.details_tpl = templates.get("incident_details")
         self.labels, self.headers = load_pictures()
@@ -510,6 +516,43 @@ class Wards:
                 f"({self.runs_left(cleared) - AUTOREPEAT_RUNS} left after it)")
         return {}
 
+    def battle_count(self, screen):
+        """N of the "N/10 ON" counter in a block's battle, or None."""
+        scores = []
+        for n in range(1, AUTOREPEAT_RUNS + 1):
+            hit = find(screen, self.templates.get(f"autorepeat_count_{n}"), 0.0, COUNTER_REGION)
+            if hit is not None:
+                scores.append((hit[0], n))
+        if not scores:
+            return None
+        scores.sort(reverse=True)
+        best, n = scores[0]
+        runner_up = scores[1][0] if len(scores) > 1 else 0.0
+        if best < COUNTER_THRESHOLD or best - runner_up < COUNTER_MARGIN:
+            return None
+        return n
+
+    def autorepeat_battle(self, screen, cleared):
+        """A battle during a block: the runs before the one on the counter
+        are done. Returns the quests cleared (never fewer than before)."""
+        if not self.in_block:
+            return cleared
+        n = self.battle_count(screen)
+        if n is None:
+            return cleared
+        if n != self.block_run:
+            self.block_run = n
+            t = self.target
+            blocks = t["runs"] // AUTOREPEAT_RUNS
+            number = (self.block - self.base) // AUTOREPEAT_RUNS + 1
+            log(f"{self._title(t['ward'])}: Auto-repeat run {n}/{AUTOREPEAT_RUNS} · block {number}/{blocks}")
+        return max(cleared, self.block + n - 1)
+
+    def may_count(self, cleared):
+        """False once a block has counted its 10 runs: more results before
+        the Summary are not new runs."""
+        return not self.in_block or cleared < self.block + AUTOREPEAT_RUNS
+
     def autorepeat_done(self, cleared):
         """The "AutoRepeat Summary" screen: the block's 10 runs are done.
         Returns the quests cleared, counting the whole block (the bot may
@@ -517,7 +560,7 @@ class Wards:
         if not self.in_block:
             return cleared
         cleared = max(cleared, self.block + AUTOREPEAT_RUNS)
-        self.block = None
+        self.block = self.block_run = None
         log(f"{self._title(self.target['ward'])}: Auto-repeat block done.")
         return cleared
 

@@ -92,8 +92,11 @@ the game (40 runs = 4 blocks), and the rest one by one with the button off
 (25 runs = 2 blocks, then 5 single runs). With it on, each ward in the
 Queue shows its plan (`4 × 10`, `2 × 10 + 5`) and the Queue's foot the
 number of blocks. While a block plays, the bot leaves
-the button and the ward alone, and counts the block when the **AutoRepeat
-Summary** shows, then taps Next. For **Human-like** breaks a block counts as
+the button and the ward alone. It counts the runs from the game's own
+counter, the "7/10 ON" above MENU in each battle: the Activity shows
+"Auto-repeat run 7/10 · block 2/4" and the runs done go up one at a time.
+When the **AutoRepeat Summary** shows, it makes sure the whole block is
+counted, then taps Next. For **Human-like** breaks a block counts as
 one, like a single run: the break (and the time limit) comes on the Summary,
 before Next.
 
