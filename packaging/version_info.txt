@@ -1,11 +1,11 @@
 VSVersionInfo(
-  ffi=FixedFileInfo(filevers=(1,10,1,0),prodvers=(1,10,1,0),mask=0x3f,flags=0x0,OS=0x40004,fileType=0x1,subtype=0x0,date=(0,0)),
+  ffi=FixedFileInfo(filevers=(1,10,2,0),prodvers=(1,10,2,0),mask=0x3f,flags=0x0,OS=0x40004,fileType=0x1,subtype=0x0,date=(0,0)),
   kids=[StringFileInfo([StringTable('040904B0',[
     StringStruct('CompanyName','Tokyo Ghoul bot contributors'),
     StringStruct('FileDescription','Tokyo Ghoul re Birth bot'),
-    StringStruct('FileVersion','1.10.1.0'),
+    StringStruct('FileVersion','1.10.2.0'),
     StringStruct('InternalName','TokyoGhoulBot'),
     StringStruct('OriginalFilename','TokyoGhoulBot.exe'),
     StringStruct('ProductName','Tokyo Ghoul re Birth bot'),
-    StringStruct('ProductVersion','1.10.1')])]),
+    StringStruct('ProductVersion','1.10.2')])]),
     VarFileInfo([VarStruct('Translation',[1033,1200])])])
