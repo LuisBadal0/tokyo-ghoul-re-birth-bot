@@ -10,6 +10,14 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Added
+
+- **Raid** mode: the bot opens a raid target picked at random in Territory >
+  Raid and plays it on difficulty C (1 soul a run), again and again, until
+  the souls run out or it has played the quests you set. Turn on **Buy 5
+  souls for 1 Kaku Gem** to restore the souls when they run out and carry
+  on, at most as many times as you set (only at that price).
+
 ## [1.9.4] - 2026-12-03
 
 ### Fixed

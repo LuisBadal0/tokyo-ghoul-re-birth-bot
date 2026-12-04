@@ -297,6 +297,9 @@ class App(tk.Tk):
         self.strike_runs = tk.StringVar(value="0")
         self.buy_souls = tk.BooleanVar(value=False)
         self.max_refills = tk.StringVar(value="5")
+        self.raid_runs = tk.StringVar(value="0")
+        self.raid_buy_souls = tk.BooleanVar(value=False)
+        self.raid_max_refills = tk.StringVar(value="5")
         self.shutdown = tk.BooleanVar()
         self.auto_repeat = tk.BooleanVar(value=False)  # ward queue: the game's AutoRepeat, 10 runs at a time
         self.human = pacing.normalise({})  # how the bot plays at a person's pace (tgbot/human.py)
@@ -394,7 +397,7 @@ class App(tk.Tk):
                   pady=3).pack(side="right", padx=10)
         self._mode_bar = bar
         self.mode_switch = ui.Segmented(bar, [("wards", "Territory wards"), ("story", "Story"),
-                                              ("strike", "Strike")], self.mode,
+                                              ("strike", "Strike"), ("raid", "Raid")], self.mode,
                                         command=self._mode_changed)
         self.mode_switch.pack(side="left")
         self.summary = tk.Label(bar, bg=ui.BG, fg=ui.MUTED, font=ui.font(10), anchor="e")
@@ -524,6 +527,42 @@ class App(tk.Tk):
         tk.Label(right, text="0 = no limit. Only at 1 Kaku Gem; any other price stops the bot.", bg=ui.CARD,
                  fg=ui.MUTED, font=ui.font(9)).pack(anchor="w")
         for v in (self.strike_runs, self.buy_souls, self.max_refills):
+            v.trace_add("write", lambda *a: self.update_summary())
+
+        # Raid: a raid target at random on difficulty C, a run limit, and buying souls.
+        self.raid_panel = tk.Frame(self.body, bg=ui.CARD, highlightthickness=1, highlightbackground=ui.BORDER)
+        box = tk.Frame(self.raid_panel, bg=ui.CARD)
+        box.pack(fill="x", padx=24, pady=22)
+        tk.Label(box, text="Raid", bg=ui.CARD, fg=ui.TEXT, font=ui.font(15, "bold")).pack(anchor="w")
+        tk.Label(box, bg=ui.CARD, fg=ui.MUTED, font=ui.font(10), justify="left", wraplength=780,
+                 text="The bot opens Territory > Raid from any screen with the bottom menu, picks a raid target "
+                      "at random and plays it on difficulty C, again and again. Each run uses 1 soul, and one "
+                      "refills an hour: when none are left it stops, unless buying souls is on below.").pack(
+            anchor="w", pady=(6, 18))
+        row = tk.Frame(box, bg=ui.CARD)
+        row.pack(anchor="w", fill="x")
+        left = tk.Frame(row, bg=ui.CARD)
+        left.pack(side="left", anchor="n")
+        tk.Label(left, text="STOP AFTER", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
+        steps = tk.Frame(left, bg=ui.CARD)
+        steps.pack(anchor="w", pady=(6, 4))
+        ui.Stepper(steps, self.raid_runs, lo=0).pack(side="left")
+        tk.Label(steps, text="quests", bg=ui.CARD, fg=ui.TEXT, font=ui.font(10)).pack(side="left", padx=(8, 0))
+        tk.Label(left, text="0 = until the souls run out", bg=ui.CARD, fg=ui.MUTED,
+                 font=ui.font(9)).pack(anchor="w")
+        right = tk.Frame(row, bg=ui.CARD)
+        right.pack(side="left", anchor="n", padx=(48, 0))
+        tk.Label(right, text="OUT OF SOULS", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
+        ui.Toggle(right, "Buy 5 souls for 1 Kaku Gem", self.raid_buy_souls, bg=ui.CARD).pack(anchor="w",
+                                                                                           pady=(6, 6))
+        steps = tk.Frame(right, bg=ui.CARD)
+        steps.pack(anchor="w", pady=(0, 4))
+        tk.Label(steps, text="at most", bg=ui.CARD, fg=ui.TEXT, font=ui.font(10)).pack(side="left", padx=(0, 8))
+        ui.Stepper(steps, self.raid_max_refills, lo=0).pack(side="left")
+        tk.Label(steps, text="times", bg=ui.CARD, fg=ui.TEXT, font=ui.font(10)).pack(side="left", padx=(8, 0))
+        tk.Label(right, text="0 = no limit. Only at 1 Kaku Gem; any other price stops the bot.", bg=ui.CARD,
+                 fg=ui.MUTED, font=ui.font(9)).pack(anchor="w")
+        for v in (self.raid_runs, self.raid_buy_souls, self.raid_max_refills):
             v.trace_add("write", lambda *a: self.update_summary())
 
     def _build_footer(self):
@@ -728,16 +767,22 @@ class App(tk.Tk):
         except ValueError:
             return 0
 
-    def _max_refills(self):
+    def _raid_runs(self):
         try:
-            return max(0, int(self.max_refills.get()))
+            return max(0, int(self.raid_runs.get()))
+        except ValueError:
+            return 0
+
+    def _max_refills(self, var=None):
+        try:
+            return max(0, int((var or self.max_refills).get()))
         except ValueError:
             return 5
 
     def update_summary(self):
         if not hasattr(self, "summary") or self._loading:
             return
-        if self.mode.get() in ("story", "strike"):
+        if self.mode.get() in ("story", "strike", "raid"):
             text = ""  # the line under the title says it
         else:
             text = ""  # wards: the queue panel beside the list shows it all
@@ -1053,7 +1098,8 @@ class App(tk.Tk):
         return done if answer else {}
 
     def _mode_changed(self):
-        panels = {"wards": self.wards_panel, "story": self.story_panel, "strike": self.strike_panel}
+        panels = {"wards": self.wards_panel, "story": self.story_panel, "strike": self.strike_panel,
+                  "raid": self.raid_panel}
         for mode, panel in panels.items():
             if mode != self.mode.get():
                 panel.pack_forget()
@@ -1070,11 +1116,14 @@ class App(tk.Tk):
                 s = json.load(f)
         except Exception:
             s = {}
-        self.mode.set(s.get("mode") if s.get("mode") in ("wards", "story", "strike") else "wards")
+        self.mode.set(s.get("mode") if s.get("mode") in ("wards", "story", "strike", "raid") else "wards")
         self.story_runs.set(str(s.get("story_runs", 0)))
         self.strike_runs.set(str(s.get("strike_runs", 0)))
         self.buy_souls.set(bool(s.get("strike_buy_souls", False)))
         self.max_refills.set(str(s.get("strike_max_refills", 5)))
+        self.raid_runs.set(str(s.get("raid_runs", 0)))
+        self.raid_buy_souls.set(bool(s.get("raid_buy_souls", False)))
+        self.raid_max_refills.set(str(s.get("raid_max_refills", 5)))
         self.book.set(s.get("story_book", "tg") if s.get("story_book") in BOOKS else "tg")
         diff = s.get("story_difficulty")
         self.story_diff.set(diff if diff in ("normal", "hard", "hell") else "normal")
@@ -1100,6 +1149,8 @@ class App(tk.Tk):
             "story_book": self.book.get(), "story_difficulty": self.story_diff.get(),
             "strike_runs": self._strike_runs(),
             "strike_buy_souls": self.buy_souls.get(), "strike_max_refills": self._max_refills(),
+            "raid_runs": self._raid_runs(), "raid_buy_souls": self.raid_buy_souls.get(),
+            "raid_max_refills": self._max_refills(self.raid_max_refills),
             "shutdown": self.shutdown.get(), "delay": self._delay(), "human": self.human,
             "auto_repeat": self.auto_repeat.get(),
             "order": self.order, "seen_version": self.seen_version,
@@ -1165,6 +1216,13 @@ class App(tk.Tk):
             if self.buy_souls.get():
                 cmd += ["--buy-souls", "--max-refills", str(self._max_refills())]
             self.total = self._strike_runs()
+            if self.total:
+                cmd += ["--runs", str(self.total)]
+        elif self.mode.get() == "raid":
+            cmd += ["--mode", "raid"]
+            if self.raid_buy_souls.get():
+                cmd += ["--buy-souls", "--max-refills", str(self._max_refills(self.raid_max_refills))]
+            self.total = self._raid_runs()
             if self.total:
                 cmd += ["--runs", str(self.total)]
         else:
@@ -1364,6 +1422,8 @@ class App(tk.Tk):
             "scan_done": ("finished", "Finished: every ward in the Incident list is checked"),
             "no_souls": ("finished", "Finished: fewer than 5 souls left"),
             "no_strike_ward": ("error", "Stopped: no Strike ward has an ATK bonus"),
+            "no_raid_souls": ("finished", "Finished: no souls left for a raid"),
+            "no_raid": ("error", "Stopped: the Raid list has no target"),
             "stuck": ("error", "Stopped: stuck on a screen it does not know"),
             "error": ("error", "Stopped: the emulator stopped answering"),
             "stop_rule": ("error", "Stopped: a stop rule was hit"),
@@ -1422,6 +1482,8 @@ class App(tk.Tk):
             self.now_lbl.configure(text=msg)
         elif msg.startswith("Strike: "):
             self.now_lbl.configure(text="Strike  ·  highest ATK bonus ward  ·  Soul Bonus x5")
+        elif msg.startswith("Raid: "):
+            self.now_lbl.configure(text="Raid  ·  random raid target  ·  difficulty C")
         elif msg.startswith("Quests cleared this session:"):
             self._set_count(self.count_base + int(msg.split(":")[1]))
         elif msg.startswith("Paused"):
@@ -1524,7 +1586,7 @@ class App(tk.Tk):
             return "err"
         if re.search(r"cleared|runs done|[Rr]un \d+(/\d+)? done|finished all|is done|caught up", msg):
             return "ok"
-        if re.search(r"Ward #|Next:|Ward queue|^Playing |^Story:|^Strike:|open_ward|leave_ward", msg):
+        if re.search(r"Ward #|Next:|Ward queue|^Playing |^Story:|^Strike:|^Raid:|open_ward|leave_ward", msg):
             return "ward"
         if re.search(r"\(score [\d.]+\)", msg):
             return "act"
