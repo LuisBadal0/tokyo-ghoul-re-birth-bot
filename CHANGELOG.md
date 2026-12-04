@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-04
+
 ### Changed
 
 - The app uses much less memory and plays the same way. Measured on a 16-core
