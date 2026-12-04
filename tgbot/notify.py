@@ -49,7 +49,10 @@ def register_app(icon=paths.ICON, icon_copy=ICON_COPY, key=REGISTRY_KEY):
     """Give notifications the bot's name and icon. Returns the app id to use."""
     try:
         os.makedirs(os.path.dirname(icon_copy), exist_ok=True)
-        shutil.copyfile(icon, icon_copy)
+        # The packed icon can be gone (its unpacked files deleted while the
+        # exe runs): a copy made earlier still does.
+        if os.path.exists(icon) or not os.path.exists(icon_copy):
+            shutil.copyfile(icon, icon_copy)
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as k:
             winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, APP_NAME)
             winreg.SetValueEx(k, "IconUri", 0, winreg.REG_SZ, icon_copy)

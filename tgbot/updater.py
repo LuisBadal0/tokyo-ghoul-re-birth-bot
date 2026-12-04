@@ -200,7 +200,10 @@ def fresh_environment(extra=None):
 
 def self_test(exe, version, run=subprocess.run):
     """The new exe must start, pass its offline checks and report its version."""
-    with tempfile.TemporaryDirectory() as folder:
+    # The report goes beside the download, not in Temp, which may be cleared.
+    updates = updates_folder()
+    updates.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=updates, prefix="self-test-") as folder:
         report = Path(folder) / "self-test.json"
         try:
             result = run([str(exe), "--self-test", str(report)], timeout=180, creationflags=NO_WINDOW,
