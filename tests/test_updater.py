@@ -175,6 +175,22 @@ class SwapTests(unittest.TestCase):
             updater.self_test(Path("TokyoGhoulBot.exe.new"), "9.9.9", run=run)
         self.assertNotIn("_PYI_APPLICATION_HOME_DIR", seen["env"])
 
+    def test_new_exe_self_test_reports_in_the_updates_folder_not_temp(self):
+        # Clearing the Temp folder during an update must not lose the report.
+        seen = {}
+
+        def run(cmd, **kw):
+            seen["report"] = Path(cmd[2])
+            Path(cmd[2]).write_text(json.dumps({"ok": True, "version": "9.9.9", "updates": True}))
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with tempfile.TemporaryDirectory() as folder:
+            updates = Path(folder) / "TokyoGhoulBot" / "updates"
+            with mock.patch.object(updater, "updates_folder", return_value=updates):
+                updater.self_test(Path("TokyoGhoulBot.exe.new"), "9.9.9", run=run)
+            self.assertEqual(seen["report"].parent.parent, updates)
+            self.assertEqual(list(updates.iterdir()), [])  # the report is cleaned up
+
     def test_failed_helper_start_keeps_the_app_usable(self):
         u = updater.Updater(exe=Path("TokyoGhoulBot.exe"))
         u.state, u.release = "ready", {"version": "9.9.9", "sha256": "0" * 64}
