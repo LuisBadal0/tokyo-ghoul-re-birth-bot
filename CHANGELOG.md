@@ -10,6 +10,12 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- The exe no longer unpacks its files into the Windows Temp folder, but into
+  `%LOCALAPPDATA%\TokyoGhoulBot`, so clearing Temp while the bot runs no longer
+  makes its notifications show as Windows PowerShell.
+
 ## [1.10.0] - 2026-12-04
 
 ### Added

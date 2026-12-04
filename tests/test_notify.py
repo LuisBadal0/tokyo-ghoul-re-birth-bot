@@ -41,6 +41,20 @@ class RegisterAppTest(unittest.TestCase):
         with open(paths.ICON, "rb") as a, open(self.icon_copy, "rb") as b:
             self.assertEqual(a.read(), b.read())
 
+    def test_keeps_the_icon_copy_when_the_packed_icon_is_gone(self):
+        # The exe's unpacked files can be deleted while it runs (a temp-folder
+        # clean-up): the copy made earlier still gives the toast its icon.
+        os.makedirs(os.path.dirname(self.icon_copy))
+        with open(self.icon_copy, "wb") as f:
+            f.write(b"icon")
+        reg = FakeRegistry()
+        with mock.patch.object(notify, "winreg", reg), mock.patch.object(notify, "log") as log:
+            app_id = notify.register_app(icon=os.path.join(self.tmp.name, "gone", "icon.ico"),
+                                         icon_copy=self.icon_copy)
+        self.assertEqual(app_id, "TokyoGhoulBot")
+        self.assertEqual(reg.values["IconUri"], self.icon_copy)
+        log.assert_not_called()
+
     def test_falls_back_to_powershell_when_registry_refuses(self):
         with mock.patch.object(notify, "winreg", FakeRegistry(fail=True)), mock.patch.object(notify, "log"):
             app_id = notify.register_app(icon_copy=self.icon_copy)
