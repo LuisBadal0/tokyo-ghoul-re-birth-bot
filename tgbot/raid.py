@@ -1,18 +1,18 @@
-"""Raid mode: raid targets picked at random, on difficulty C, one after
-another, until the souls run out.
+"""Raid mode: raid targets picked at random, on the difficulty you choose
+(C, B or A), one after another, until the souls run out.
 
 Territory > Raid lists the raid targets: a boss in a ward, with its HP. Each
 time the bot comes to the list it scrolls it a random distance (with ADB
 taps), then opens the Details of a target picked at random among those on
-screen. On the target's screen it selects difficulty C (1 soul a run; B and
-A cost 2 and 3) and presses Commence Raid, then Commence Raid again on the
+screen. On the target's screen it selects the difficulty (C costs 1 soul a
+run, B 2 and A 3; default C) and presses Commence Raid, then Commence Raid again on the
 team screen (modes/raid.json). The battle plays on Auto and its results go
 by with the shared rules. When the target still has HP the game comes back
 to its screen; when the players together brought its HP to 0, it says "Raid
 Target Defeated" and goes back to the Territory map, and the bot opens Raid
 again.
 
-Souls: one refills an hour, up to 9. With none left, Commence Raid opens
+Souls: one refills an hour, up to 9. With too few left, Commence Raid opens
 "Recover Souls?", then "Confirm Soul Recovery" (1 Kaku Gem for 5 souls), the
 same popups as Strike's. By default the bot closes the offer and stops. With
 buying turned on (--buy-souls) it answers Yes to both, up to --max-refills
@@ -32,19 +32,26 @@ DETAILS_THRESHOLD = 0.9
 SCROLL_FROM = (540, 1300)
 MAX_SCROLL = 900  # pixels; past the end the list just stops
 
-# The target's screen: difficulty buttons C, B and A. The one selected is
-# bright cyan (brightness about 190), the others dark teal (about 75).
-C_BUTTON = (336, 1230)
-C_BAR = (1215, 1245, 276, 306)  # y1, y2, x1, x2: the bar left of the letter
+# The target's screen: difficulty buttons C, B and A, with their soul cost.
+# The one selected is bright cyan (brightness about 190), the others dark
+# teal (about 75); it is read on the bar left of the letter.
+BUTTON_Y = 1230
+DIFFICULTIES = {"C": (336, 1), "B": (538, 2), "A": (742, 3)}  # x of the button, souls a run
 SELECTED_ABOVE = 130
 COMMENCE = (540, 1618)
 MAX_SELECT_TRIES = 6
 
 
-def c_selected(screen):
-    """True when difficulty C is the one selected."""
-    y1, y2, x1, x2 = C_BAR
-    return cv2.cvtColor(screen[y1:y2, x1:x2], cv2.COLOR_BGR2HSV)[:, :, 2].mean() > SELECTED_ABOVE
+def button(difficulty):
+    """(x, y) of a difficulty's button."""
+    return DIFFICULTIES[difficulty][0], BUTTON_Y
+
+
+def selected(screen, difficulty):
+    """True when `difficulty` (C, B or A) is the one selected."""
+    x = DIFFICULTIES[difficulty][0]
+    bar = screen[BUTTON_Y - 15:BUTTON_Y + 15, x - 60:x - 30]
+    return cv2.cvtColor(bar, cv2.COLOR_BGR2HSV)[:, :, 2].mean() > SELECTED_ABOVE
 
 
 def all_details(screen, template, threshold=DETAILS_THRESHOLD):
@@ -74,7 +81,8 @@ class Raid:
     "name"}; an empty dict keeps the rule as it is.
     """
 
-    def __init__(self, templates, buy_souls=False, max_refills=0, pick=random.choice):
+    def __init__(self, templates, buy_souls=False, max_refills=0, pick=random.choice, difficulty="C"):
+        self.difficulty = difficulty.upper()
         self.details_tpl = templates.get("raid_details")
         self.cost_tpl = templates.get("soul_cost_1_gem")
         self.buy_souls = buy_souls
@@ -88,7 +96,9 @@ class Raid:
         self.finish = None       # stop once back on the target's screen
 
     def announce(self):
-        log("Raid: a raid target picked at random, difficulty C (1 soul a run), until the souls run out")
+        cost = DIFFICULTIES[self.difficulty][1]
+        log(f"Raid: a raid target picked at random, difficulty {self.difficulty} "
+            f"({cost} soul{'' if cost == 1 else 's'} a run), until the souls run out")
         if self.buy_souls:
             limit = f"up to {self.max_refills} time{'' if self.max_refills == 1 else 's'}" if self.max_refills \
                 else "with no limit"
@@ -119,23 +129,25 @@ class Raid:
         if self.finish:
             raise self.finish
         self.scrolled = False  # the next visit to the list scrolls again
-        if not c_selected(screen):
+        d = self.difficulty
+        if not selected(screen, d):
             self.select_tries += 1
             if self.select_tries > MAX_SELECT_TRIES:
-                log("Difficulty C will not stay selected. Stopping.")
+                log(f"Difficulty {d} will not stay selected (is it locked?). Stopping.")
                 raise Finished("stuck")
             # its own name, so the rule's cooldown does not hold back Commence Raid
-            return {"tap_at": C_BUTTON, "label": "select_difficulty_c", "name": "select_difficulty_c"}
+            name = f"select_difficulty_{d.lower()}"
+            return {"tap_at": button(d), "label": name, "name": name}
         self.select_tries = 0
         self.commenced = True
-        return {"tap_at": COMMENCE, "label": "commence_raid (difficulty C)"}
+        return {"tap_at": COMMENCE, "label": f"commence_raid (difficulty {d})"}
 
     def _out_of_souls(self):
         if self.buy_souls:
-            log(f"No souls left for a raid, and {self.refills} refill{'' if self.refills == 1 else 's'} "
+            log(f"Too few souls left for a raid, and {self.refills} refill{'' if self.refills == 1 else 's'} "
                 "bought: the limit is reached. Stopping.")
         else:
-            log("No souls left for a raid. One refills an hour; buying souls with Kaku gems is off. Stopping.")
+            log("Too few souls left for a raid. One refills an hour; buying souls with Kaku gems is off. Stopping.")
         return Finished("no_raid_souls")
 
     def recover_souls(self):
@@ -171,4 +183,4 @@ class Raid:
         if action == "raid_list":
             buttons = all_details(screen, self.details_tpl)
             return "No raid target in the list" if not buttons else f"Targets' Details on screen at {buttons}"
-        return f"Difficulty C selected: {c_selected(screen)}"
+        return f"Difficulty {self.difficulty} selected: {selected(screen, self.difficulty)}"

@@ -15,8 +15,8 @@ Plays Tokyo Ghoul: re Birth in BlueStacks for you:
   opponent, again and again until you have fewer than 5 souls, or, if you turn
   it on, buys 5 souls for 1 Kaku Gem and carries on.
 - **Raid**: opens a raid target picked at random in **Territory → Raid** and
-  plays it on difficulty **C** (1 soul a run), again and again until the
-  souls run out, or, if you turn it on, buys 5 souls for 1 Kaku Gem and
+  plays it on the difficulty you choose (**C**, **B** or **A**: 1, 2 or 3
+  souls a run), again and again until the souls run out, or, if you turn it on, buys 5 souls for 1 Kaku Gem and
   carries on.
 
 It reads the screen with image matching and taps through ADB, so your mouse
@@ -77,7 +77,7 @@ Double-click **`TokyoGhoulBot.exe`** (or run `python app.py` from the source).
    pick the book, Normal, Hard or Hell, and how many quests (0 = until the book is
    caught up). In **Strike**, set how many quests (0 = until fewer than 5
    souls are left), and whether to **Buy 5 souls for 1 Kaku Gem** when they
-   run out, **at most** how many times (0 = no limit). In **Raid**, set how
+   run out, **at most** how many times (0 = no limit). In **Raid**, pick the difficulty (C, B or A), how
    many quests (0 = until the souls run out), and whether to **Buy 5 souls for
    1 Kaku Gem**, **at most** how many times (0 = no limit).
 3. Press **Start**. The **Queue** panel beside the ward list shows the wards
@@ -144,6 +144,7 @@ python bot.py --mode ward                # repeat the ward whose screen is open,
 python bot.py --mode strike              # Strike: the highest ATK bonus ward, Soul Bonus x5, Strong opponent
 python bot.py --mode strike --buy-souls --max-refills 5   # ...buying souls for 1 Kaku Gem, up to 5 times
 python bot.py --mode raid                # Raid: a raid target at random on difficulty C, until the souls run out
+python bot.py --mode raid --raid-difficulty A   # ...on A (3 souls a run)
 python bot.py --mode raid --buy-souls --max-refills 5     # ...buying souls for 1 Kaku Gem, up to 5 times
 python bot.py --runs 30 --shutdown       # stop after 30 quests, then shut the PC down
 python bot.py --wards 14:30 --break-every 12-25 --break-minutes 3-10 --pause-chance 10 --max-hours 3
@@ -157,6 +158,7 @@ python bot.py --help                     # every option
 | `--mode strike` | Strike: the ward with the highest ATK bonus and the x5 Soul Bonus, until the souls run out |
 | `--buy-souls`, `--max-refills 5` | Strike or Raid: when souls run out, buy 5 for 1 Kaku Gem (only at that price), at most 5 times (0 = no limit) |
 | `--mode raid` | Raid: a raid target at random on difficulty C, until the souls run out |
+| `--raid-difficulty B` | Raid: play on C (1 soul a run, default), B (2) or A (3) |
 | `--book tg` / `root-a` / `re` | story book: Tokyo Ghoul, Tokyo Ghoul √A, Tokyo Ghoul:re |
 | `--story-difficulty normal` / `hard` / `hell` | story difficulty (while one is locked, the bot plays the selected one) |
 | `--wards 14:30 2:50:B` | ward queue: `ward:runs` or `ward:runs:difficulty` |
@@ -180,7 +182,7 @@ python bot.py --help                     # every option
   time) and buying is off or has reached its limit; recovering souls costs
   more than 1 Kaku Gem; or no Strike ward has an ATK bonus (for example, the
   event is over).
-- Raid: no souls are left (one refills an hour) and buying is off or has
+- Raid: too few souls are left for the difficulty (one refills an hour) and buying is off or has
   reached its limit; recovering souls costs more than 1 Kaku Gem; or the Raid
   list has no target (for example, the Territory Battle is over).
 - Stuck for 10 minutes on screens it does not know. Each unknown screen is
@@ -278,12 +280,13 @@ the game to react; when there is nothing to tap it looks again after
 - **Raid**: from another tab it taps **Territory**, then **Raid**. In the
   Raid list it scrolls a random distance (with ADB taps), then opens the
   **Details** of a target picked at random among those on screen. On the target's
-  screen it selects difficulty **C** (1 soul; B and A cost 2 and 3) and
+  screen it selects the difficulty you chose (**C** costs 1 soul, **B** 2 and
+  **A** 3) and
   presses **Commence Raid**, then **Commence Raid** again on the team screen,
   and the battle plays on Auto. When the target still has HP the game comes
   back to its screen; when the players together brought its HP to 0, it shows
   "Raid Target Defeated", which the bot closes, and goes back to the
-  Territory map, where the bot opens **Raid** again. With no souls left,
+  Territory map, where the bot opens **Raid** again. With too few souls left,
   **Commence Raid** opens the same soul offer as Strike: the bot answers
   **Close** and stops, or, with buying on, buys 5 souls for 1 Kaku Gem as
   below and commences again.

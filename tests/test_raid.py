@@ -1,10 +1,10 @@
 """Raid mode opens a raid target picked at random in Territory > Raid,
-plays it on difficulty C, and when the souls run out stops, or, with buying
+plays it on the difficulty chosen (C, B or A; default C), and when the souls run out stops, or, with buying
 on, buys 5 for 1 Kaku Gem (only at that price) and carries on.
 
 The fixtures are parts of real Raid screens with no player data: the Raid
 list below the header (targets in wards #18 and #9), the target's screen
-from Select Difficulty down with C selected and with A selected, and the team
+from Select Difficulty down with C, B or A selected, and the team
 screen's Commence Raid button; the soul offer's popups are Strike's, the
 same in a raid. Offline: a fake device plays back screens and
 records taps.
@@ -63,6 +63,7 @@ class RaidScreenTests(unittest.TestCase):
     def test_each_raid_screen_is_known_by_its_own_rule(self):
         self.assertEqual(rule_for(raid_list()), "raid_list")
         self.assertEqual(rule_for(target("c")), "raid_target")
+        self.assertEqual(rule_for(target("b")), "raid_target")
         self.assertEqual(rule_for(target("a")), "raid_target")
         self.assertEqual(rule_for(team()), "raid_team")
 
@@ -106,14 +107,31 @@ class RaidScreenTests(unittest.TestCase):
             raid.Raid(TEMPLATES).raid_list(empty)
         self.assertEqual(done.exception.reason, "no_raid")
 
-    def test_difficulty_c_is_read_as_selected_only_when_it_is(self):
-        self.assertTrue(raid.c_selected(target("c")))
-        self.assertFalse(raid.c_selected(target("a")))
+    def test_each_difficulty_is_read_as_selected_only_when_it_is(self):
+        for shown in "CBA":
+            for asked in "CBA":
+                with self.subTest(shown=shown, asked=asked):
+                    self.assertEqual(raid.selected(target(shown.lower()), asked), shown == asked)
 
-    def test_with_another_difficulty_it_selects_c_before_commencing(self):
-        r = raid.Raid(TEMPLATES)
-        self.assertEqual(r.raid_target(target("a"))["tap_at"], raid.C_BUTTON)
-        self.assertEqual(r.raid_target(target("c"))["tap_at"], raid.COMMENCE)
+    def test_it_selects_the_chosen_difficulty_before_commencing(self):
+        for chosen in "CBA":
+            with self.subTest(difficulty=chosen):
+                r = raid.Raid(TEMPLATES, difficulty=chosen)
+                other = "b" if chosen != "B" else "c"
+                change = r.raid_target(target(other))
+                self.assertEqual(change["tap_at"], raid.button(chosen))
+                self.assertEqual(change["name"], f"select_difficulty_{chosen.lower()}")
+                change = r.raid_target(target(chosen.lower()))
+                self.assertEqual(change["tap_at"], raid.COMMENCE)
+                self.assertIn(f"difficulty {chosen}", change["label"])
+
+    def test_the_default_difficulty_is_c(self):
+        self.assertEqual(raid.Raid(TEMPLATES).difficulty, "C")
+        with mock.patch.object(bot, "run", side_effect=lambda args: seen.append(args) or "quit"),                 mock.patch("builtins.print"):
+            seen = []
+            bot.main(["--mode", "raid"])
+            bot.main(["--mode", "raid", "--raid-difficulty", "a"])
+        self.assertEqual([a.raid_difficulty for a in seen], ["C", "A"])
 
     def test_it_stops_when_c_will_not_stay_selected(self):
         r = raid.Raid(TEMPLATES)
@@ -197,8 +215,8 @@ class Game:
         on = self.on
         if on == "list" and near((x, y), (574, 836)):
             self.showing = target("a")
-        elif on == "target" and near((x, y), raid.C_BUTTON):
-            self.showing = target("c")
+        elif on == "target" and any(near((x, y), raid.button(d)) for d in "CBA"):
+            self.showing = target(next(d for d in "cba" if near((x, y), raid.button(d.upper()))))
         elif on == "target" and near((x, y), raid.COMMENCE):
             self.showing = team() if self.souls else popup("recover_souls")
         elif on == "team" and near((x, y), (540, 1630)):  # one battle, then back on the target
@@ -235,7 +253,7 @@ class RaidLoopTests(unittest.TestCase):
         self.assertEqual(reason, "no_raid_souls")
         self.assertEqual(game.battles, 1)
         # Details, C, Commence, team's Commence, Commence again (no souls), Close: nothing else.
-        expected = [(574, 836), raid.C_BUTTON, raid.COMMENCE, (540, 1630), raid.COMMENCE, strike.RECOVER_CLOSE]
+        expected = [(574, 836), raid.button("C"), raid.COMMENCE, (540, 1630), raid.COMMENCE, strike.RECOVER_CLOSE]
         self.assertEqual(len(game.taps), len(expected), game.taps)
         for tap, point in zip(game.taps, expected):
             self.assertTrue(near(tap, point), (tap, point))
@@ -246,3 +264,9 @@ class RaidLoopTests(unittest.TestCase):
                                            pick=lambda options: options[0]))
         self.assertEqual(reason, "no_raid_souls")
         self.assertEqual((game.bought, game.battles), (1, 5))  # 5 souls bought, 5 raids played
+
+    def test_on_difficulty_a_it_commences_without_touching_c(self):
+        game = Game()  # the target's screen opens with A selected
+        reason = self.play(game, raid.Raid(TEMPLATES, difficulty="A", pick=lambda options: options[0]))
+        self.assertEqual((reason, game.battles), ("no_raid_souls", 1))
+        self.assertFalse(any(near(tap, raid.button("C")) or near(tap, raid.button("B")) for tap in game.taps))

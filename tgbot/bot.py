@@ -11,6 +11,7 @@ template is on screen. Rules whose template image is missing are skipped.
     python bot.py --mode strike                       Strike: the highest ATK bonus ward, Soul Bonus x5, again and again
     python bot.py --mode strike --buy-souls --max-refills 5   ...and buy souls with 1 Kaku Gem, up to 5 times
     python bot.py --mode raid                         Raid: a raid target at random on difficulty C, until the souls run out
+    python bot.py --mode raid --raid-difficulty A     ...on difficulty A (3 souls a run)
     python bot.py --mode raid --buy-souls             ...and buy 5 souls for 1 Kaku Gem when they run out
     python bot.py --mode scan                         open every ward, update the ones the game changed or added
     python bot.py --runs 30 --shutdown                stop after 30 quests, then turn the PC off
@@ -196,7 +197,7 @@ def run(args):
     story = Story(templates, default_thr, args.book, args.story_difficulty)
     wards = Wards(templates, args.wards, args.difficulty, getattr(args, "auto_repeat", False))
     strike = Strike(templates, args.buy_souls, args.max_refills)
-    raid = Raid(templates, args.buy_souls, args.max_refills)
+    raid = Raid(templates, args.buy_souls, args.max_refills, difficulty=args.raid_difficulty)
     scan = Scan(templates)
     if not args.test:
         setup_hotkeys()
@@ -492,6 +493,8 @@ def main(argv=None):
     p.add_argument("--auto-repeat", action="store_true",
                    help="ward queue: when 10 or more runs of a ward are left, turn on the game's AutoRepeat "
                         "and let it play 10 at a time; fewer are played one by one")
+    p.add_argument("--raid-difficulty", default="C", type=str.upper, choices=["C", "B", "A"],
+                   help="raid: the difficulty to play, C (1 soul a run, default), B (2) or A (3)")
     p.add_argument("--buy-souls", action="store_true",
                    help="strike or raid: when the souls run out, buy 5 for 1 Kaku Gem (only at that price) "
                         "instead of stopping")

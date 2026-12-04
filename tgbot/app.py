@@ -298,6 +298,7 @@ class App(tk.Tk):
         self.buy_souls = tk.BooleanVar(value=False)
         self.max_refills = tk.StringVar(value="5")
         self.raid_runs = tk.StringVar(value="0")
+        self.raid_diff = tk.StringVar(value="C")
         self.raid_buy_souls = tk.BooleanVar(value=False)
         self.raid_max_refills = tk.StringVar(value="5")
         self.shutdown = tk.BooleanVar()
@@ -529,18 +530,25 @@ class App(tk.Tk):
         for v in (self.strike_runs, self.buy_souls, self.max_refills):
             v.trace_add("write", lambda *a: self.update_summary())
 
-        # Raid: a raid target at random on difficulty C, a run limit, and buying souls.
+        # Raid: a raid target at random on the chosen difficulty, a run limit, and buying souls.
         self.raid_panel = tk.Frame(self.body, bg=ui.CARD, highlightthickness=1, highlightbackground=ui.BORDER)
         box = tk.Frame(self.raid_panel, bg=ui.CARD)
         box.pack(fill="x", padx=24, pady=22)
         tk.Label(box, text="Raid", bg=ui.CARD, fg=ui.TEXT, font=ui.font(15, "bold")).pack(anchor="w")
         tk.Label(box, bg=ui.CARD, fg=ui.MUTED, font=ui.font(10), justify="left", wraplength=780,
                  text="The bot opens Territory > Raid from any screen with the bottom menu, picks a raid target "
-                      "at random and plays it on difficulty C, again and again. Each run uses 1 soul, and one "
-                      "refills an hour: when none are left it stops, unless buying souls is on below.").pack(
+                      "at random and plays it on the difficulty below, again and again. A run uses 1 soul on C, "
+                      "2 on B and 3 on A, and one refills an hour: when too few are left it stops, unless "
+                      "buying souls is on below.").pack(
             anchor="w", pady=(6, 18))
         row = tk.Frame(box, bg=ui.CARD)
         row.pack(anchor="w", fill="x")
+        diff = tk.Frame(row, bg=ui.CARD)
+        diff.pack(side="left", anchor="n", padx=(0, 48))
+        tk.Label(diff, text="DIFFICULTY", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
+        ui.Segmented(diff, [("C", "C"), ("B", "B"), ("A", "A")], self.raid_diff).pack(anchor="w", pady=(6, 4))
+        tk.Label(diff, text="Souls a run: C 1, B 2, A 3", bg=ui.CARD, fg=ui.MUTED,
+                 font=ui.font(9)).pack(anchor="w")
         left = tk.Frame(row, bg=ui.CARD)
         left.pack(side="left", anchor="n")
         tk.Label(left, text="STOP AFTER", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
@@ -562,7 +570,7 @@ class App(tk.Tk):
         tk.Label(steps, text="times", bg=ui.CARD, fg=ui.TEXT, font=ui.font(10)).pack(side="left", padx=(8, 0))
         tk.Label(right, text="0 = no limit. Only at 1 Kaku Gem; any other price stops the bot.", bg=ui.CARD,
                  fg=ui.MUTED, font=ui.font(9)).pack(anchor="w")
-        for v in (self.raid_runs, self.raid_buy_souls, self.raid_max_refills):
+        for v in (self.raid_runs, self.raid_diff, self.raid_buy_souls, self.raid_max_refills):
             v.trace_add("write", lambda *a: self.update_summary())
 
     def _build_footer(self):
@@ -1122,6 +1130,7 @@ class App(tk.Tk):
         self.buy_souls.set(bool(s.get("strike_buy_souls", False)))
         self.max_refills.set(str(s.get("strike_max_refills", 5)))
         self.raid_runs.set(str(s.get("raid_runs", 0)))
+        self.raid_diff.set(s.get("raid_difficulty") if s.get("raid_difficulty") in ("C", "B", "A") else "C")
         self.raid_buy_souls.set(bool(s.get("raid_buy_souls", False)))
         self.raid_max_refills.set(str(s.get("raid_max_refills", 5)))
         self.book.set(s.get("story_book", "tg") if s.get("story_book") in BOOKS else "tg")
@@ -1149,7 +1158,7 @@ class App(tk.Tk):
             "story_book": self.book.get(), "story_difficulty": self.story_diff.get(),
             "strike_runs": self._strike_runs(),
             "strike_buy_souls": self.buy_souls.get(), "strike_max_refills": self._max_refills(),
-            "raid_runs": self._raid_runs(), "raid_buy_souls": self.raid_buy_souls.get(),
+            "raid_runs": self._raid_runs(), "raid_difficulty": self.raid_diff.get(), "raid_buy_souls": self.raid_buy_souls.get(),
             "raid_max_refills": self._max_refills(self.raid_max_refills),
             "shutdown": self.shutdown.get(), "delay": self._delay(), "human": self.human,
             "auto_repeat": self.auto_repeat.get(),
@@ -1219,7 +1228,7 @@ class App(tk.Tk):
             if self.total:
                 cmd += ["--runs", str(self.total)]
         elif self.mode.get() == "raid":
-            cmd += ["--mode", "raid"]
+            cmd += ["--mode", "raid", "--raid-difficulty", self.raid_diff.get()]
             if self.raid_buy_souls.get():
                 cmd += ["--buy-souls", "--max-refills", str(self._max_refills(self.raid_max_refills))]
             self.total = self._raid_runs()
@@ -1483,7 +1492,8 @@ class App(tk.Tk):
         elif msg.startswith("Strike: "):
             self.now_lbl.configure(text="Strike  ·  highest ATK bonus ward  ·  Soul Bonus x5")
         elif msg.startswith("Raid: "):
-            self.now_lbl.configure(text="Raid  ·  random raid target  ·  difficulty C")
+            diff = re.search(r"difficulty (\w)", msg)
+            self.now_lbl.configure(text=f"Raid  ·  random raid target  ·  difficulty {diff.group(1) if diff else 'C'}")
         elif msg.startswith("Quests cleared this session:"):
             self._set_count(self.count_base + int(msg.split(":")[1]))
         elif msg.startswith("Paused"):
