@@ -10,6 +10,18 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Changed
+
+- The app uses much less memory and plays the same way. Measured on a 16-core
+  PC:
+  - The memory Windows sets aside for the window and for the bot is **94%
+    lower**: about 30 MB each instead of about 510 MB. The maths library the
+    app loads no longer reserves room for one thread per CPU core, which it
+    never used.
+  - While the bot reads a screen, its RAM peaks **46% lower**: about 470 MB
+    instead of 870 MB. It now looks for four buttons at a time instead of
+    eight, which takes about a tenth of a second longer per screen.
+
 ## [1.10.1] - 2026-12-04
 
 ### Fixed

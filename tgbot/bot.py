@@ -131,8 +131,11 @@ def load_rules(rules_path, mode):
 
 
 # Image searches run side by side (OpenCV lets go of Python's lock while it
-# searches), so a screen is read in about half the time.
-_searches = ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1))
+# searches), so a screen is read in about half the time. Four at a time: each
+# search of a 1080x1920 screen takes about 100 MB while it runs (the tables
+# OpenCV keeps for the score), so eight at once peaked the bot at 870 MB for a
+# screen read in 470 ms, and four peak at 470 MB for 570 ms.
+_searches = ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1))
 
 
 def _search_key(spec):
