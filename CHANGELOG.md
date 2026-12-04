@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-04
+
 ### Added
 
 - **Raid** mode: the bot opens a raid target picked at random in Territory >
