@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-04
+
 ### Fixed
 
 - The exe no longer unpacks its files into the Windows Temp folder, but into
