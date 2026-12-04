@@ -19,6 +19,12 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   they run out and carry on, at most as many times as you set (only at that
   price).
 
+### Changed
+
+- The **Strike** and **Raid** tabs are shorter and tidier: one line on what
+  the mode does, its steps as small chips, and each setting in its own tile.
+  The "at most ... times" limit dims while buying souls is off.
+
 ## [1.9.4] - 2026-12-03
 
 ### Fixed

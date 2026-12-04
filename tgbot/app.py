@@ -496,82 +496,96 @@ class App(tk.Tk):
             v.trace_add("write", lambda *a: self.update_summary())
 
         # Strike: the ward with the highest ATK bonus, with the x5 Soul Bonus, and a run limit.
-        self.strike_panel = tk.Frame(self.body, bg=ui.CARD, highlightthickness=1, highlightbackground=ui.BORDER)
-        box = tk.Frame(self.strike_panel, bg=ui.CARD)
-        box.pack(fill="x", padx=24, pady=22)
-        tk.Label(box, text="Strike", bg=ui.CARD, fg=ui.TEXT, font=ui.font(15, "bold")).pack(anchor="w")
-        tk.Label(box, bg=ui.CARD, fg=ui.MUTED, font=ui.font(10), justify="left", wraplength=780,
-                 text="The bot opens Territory > Strike from any screen with the bottom menu, plays the ward that is "
-                      "open, or picks the one with the highest ATK bonus (x1.1 to x1.4), and fights the Strong "
-                      "opponent, again and again. Each run uses 5 souls: when fewer are left it stops, unless "
-                      "buying souls is on below.").pack(anchor="w", pady=(6, 18))
-        row = tk.Frame(box, bg=ui.CARD)
-        row.pack(anchor="w", fill="x")
-        left = tk.Frame(row, bg=ui.CARD)
-        left.pack(side="left", anchor="n")
-        tk.Label(left, text="STOP AFTER", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
-        steps = tk.Frame(left, bg=ui.CARD)
-        steps.pack(anchor="w", pady=(6, 4))
-        ui.Stepper(steps, self.strike_runs, lo=0).pack(side="left")
-        tk.Label(steps, text="quests", bg=ui.CARD, fg=ui.TEXT, font=ui.font(10)).pack(side="left", padx=(8, 0))
-        tk.Label(left, text="0 = until the souls run out", bg=ui.CARD, fg=ui.MUTED,
-                 font=ui.font(9)).pack(anchor="w")
-        right = tk.Frame(row, bg=ui.CARD)
-        right.pack(side="left", anchor="n", padx=(48, 0))
-        tk.Label(right, text="OUT OF SOULS", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
-        ui.Toggle(right, "Buy 5 souls for 1 Kaku Gem", self.buy_souls, bg=ui.CARD).pack(anchor="w", pady=(6, 6))
-        steps = tk.Frame(right, bg=ui.CARD)
-        steps.pack(anchor="w", pady=(0, 4))
-        tk.Label(steps, text="at most", bg=ui.CARD, fg=ui.TEXT, font=ui.font(10)).pack(side="left", padx=(0, 8))
-        ui.Stepper(steps, self.max_refills, lo=0).pack(side="left")
-        tk.Label(steps, text="times", bg=ui.CARD, fg=ui.TEXT, font=ui.font(10)).pack(side="left", padx=(8, 0))
-        tk.Label(right, text="0 = no limit. Only at 1 Kaku Gem; any other price stops the bot.", bg=ui.CARD,
-                 fg=ui.MUTED, font=ui.font(9)).pack(anchor="w")
+        self.strike_panel, tiles = self._play_panel(
+            "Strike", "The ward with the highest ATK bonus, again and again.",
+            ["Territory › Strike", "Best ATK bonus", "Soul Bonus x5", "Strong opponent"])
+        self._runs_tile(tiles, self.strike_runs)
+        self._souls_tile(tiles, self.buy_souls, self.max_refills)
         for v in (self.strike_runs, self.buy_souls, self.max_refills):
             v.trace_add("write", lambda *a: self.update_summary())
 
         # Raid: a raid target at random on the chosen difficulty, a run limit, and buying souls.
-        self.raid_panel = tk.Frame(self.body, bg=ui.CARD, highlightthickness=1, highlightbackground=ui.BORDER)
-        box = tk.Frame(self.raid_panel, bg=ui.CARD)
-        box.pack(fill="x", padx=24, pady=22)
-        tk.Label(box, text="Raid", bg=ui.CARD, fg=ui.TEXT, font=ui.font(15, "bold")).pack(anchor="w")
-        tk.Label(box, bg=ui.CARD, fg=ui.MUTED, font=ui.font(10), justify="left", wraplength=780,
-                 text="The bot opens Territory > Raid from any screen with the bottom menu, picks a raid target "
-                      "at random and plays it on the difficulty below, again and again. A run uses 1 soul on C, "
-                      "2 on B and 3 on A, and one refills an hour: when too few are left it stops, unless "
-                      "buying souls is on below.").pack(
-            anchor="w", pady=(6, 18))
-        row = tk.Frame(box, bg=ui.CARD)
-        row.pack(anchor="w", fill="x")
-        diff = tk.Frame(row, bg=ui.CARD)
-        diff.pack(side="left", anchor="n", padx=(0, 48))
-        tk.Label(diff, text="DIFFICULTY", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
-        ui.Segmented(diff, [("C", "C"), ("B", "B"), ("A", "A")], self.raid_diff).pack(anchor="w", pady=(6, 4))
-        tk.Label(diff, text="Souls a run: C 1, B 2, A 3", bg=ui.CARD, fg=ui.MUTED,
-                 font=ui.font(9)).pack(anchor="w")
-        left = tk.Frame(row, bg=ui.CARD)
-        left.pack(side="left", anchor="n")
-        tk.Label(left, text="STOP AFTER", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
-        steps = tk.Frame(left, bg=ui.CARD)
-        steps.pack(anchor="w", pady=(6, 4))
-        ui.Stepper(steps, self.raid_runs, lo=0).pack(side="left")
-        tk.Label(steps, text="quests", bg=ui.CARD, fg=ui.TEXT, font=ui.font(10)).pack(side="left", padx=(8, 0))
-        tk.Label(left, text="0 = until the souls run out", bg=ui.CARD, fg=ui.MUTED,
-                 font=ui.font(9)).pack(anchor="w")
-        right = tk.Frame(row, bg=ui.CARD)
-        right.pack(side="left", anchor="n", padx=(48, 0))
-        tk.Label(right, text="OUT OF SOULS", bg=ui.CARD, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w")
-        ui.Toggle(right, "Buy 5 souls for 1 Kaku Gem", self.raid_buy_souls, bg=ui.CARD).pack(anchor="w",
-                                                                                           pady=(6, 6))
-        steps = tk.Frame(right, bg=ui.CARD)
-        steps.pack(anchor="w", pady=(0, 4))
-        tk.Label(steps, text="at most", bg=ui.CARD, fg=ui.TEXT, font=ui.font(10)).pack(side="left", padx=(0, 8))
-        ui.Stepper(steps, self.raid_max_refills, lo=0).pack(side="left")
-        tk.Label(steps, text="times", bg=ui.CARD, fg=ui.TEXT, font=ui.font(10)).pack(side="left", padx=(8, 0))
-        tk.Label(right, text="0 = no limit. Only at 1 Kaku Gem; any other price stops the bot.", bg=ui.CARD,
-                 fg=ui.MUTED, font=ui.font(9)).pack(anchor="w")
+        self.raid_panel, tiles = self._play_panel(
+            "Raid", "Raid targets picked at random, again and again.",
+            ["Territory › Raid", "Random target", "Your difficulty", "Auto battle"])
+        tile = self._tile(tiles, "DIFFICULTY")
+        ui.Segmented(tile, [("C", "C"), ("B", "B"), ("A", "A")], self.raid_diff, small=True).pack(anchor="w")
+        cost = self._hint(tile, "")
+        self.raid_diff.trace_add("write", lambda *a: cost.configure(text=self._raid_cost()))
+        cost.configure(text=self._raid_cost())
+        self._runs_tile(tiles, self.raid_runs)
+        self._souls_tile(tiles, self.raid_buy_souls, self.raid_max_refills)
         for v in (self.raid_runs, self.raid_diff, self.raid_buy_souls, self.raid_max_refills):
             v.trace_add("write", lambda *a: self.update_summary())
+
+    # ---------- Strike and Raid panels ----------
+    def _play_panel(self, title, tagline, flow):
+        """A mode's card: its title and one line, its steps as chips, and a
+        row for setting tiles. Returns (panel, row)."""
+        panel = tk.Frame(self.body, bg=ui.CARD, highlightthickness=1, highlightbackground=ui.BORDER)
+        box = tk.Frame(panel, bg=ui.CARD)
+        box.pack(fill="x", padx=24, pady=(20, 22))
+        tk.Label(box, text=title, bg=ui.CARD, fg=ui.TEXT, font=ui.font(15, "bold")).pack(anchor="w")
+        tk.Label(box, text=tagline, bg=ui.CARD, fg=ui.MUTED, font=ui.font(10)).pack(anchor="w", pady=(2, 14))
+        chips = tk.Frame(box, bg=ui.CARD)
+        chips.pack(anchor="w", pady=(0, 18))
+        for i, step in enumerate(flow):
+            if i:
+                tk.Label(chips, text="›", bg=ui.CARD, fg=ui.FAINT, font=ui.font(11, "bold")).pack(side="left",
+                                                                                                  padx=6)
+            tk.Label(chips, text=step, bg=ui.INPUT, fg=ui.TEXT if i == 0 else ui.MUTED, font=ui.font(9, "bold"),
+                     padx=10, pady=4).pack(side="left")
+        row = tk.Frame(box, bg=ui.CARD)
+        row.pack(fill="x")
+        return panel, row
+
+    def _tile(self, row, label):
+        """One setting in a mode's card: a small label over its control."""
+        outer = tk.Frame(row, bg=ui.PANEL, highlightthickness=1, highlightbackground=ui.BORDER)
+        outer.pack(side="left", fill="y", padx=(0, 12))
+        tile = tk.Frame(outer, bg=ui.PANEL)
+        tile.pack(fill="both", expand=True, padx=16, pady=14)
+        tk.Label(tile, text=label, bg=ui.PANEL, fg=ui.FAINT, font=ui.font(8, "bold")).pack(anchor="w",
+                                                                                          pady=(0, 8))
+        return tile
+
+    @staticmethod
+    def _hint(tile, text):
+        hint = tk.Label(tile, text=text, bg=ui.PANEL, fg=ui.MUTED, font=ui.font(9))
+        hint.pack(anchor="w", pady=(8, 0))
+        return hint
+
+    def _runs_tile(self, row, variable):
+        tile = self._tile(row, "STOP AFTER")
+        line = tk.Frame(tile, bg=ui.PANEL)
+        line.pack(anchor="w")
+        ui.Stepper(line, variable, lo=0).pack(side="left")
+        tk.Label(line, text="quests", bg=ui.PANEL, fg=ui.TEXT, font=ui.font(10)).pack(side="left", padx=(8, 0))
+        self._hint(tile, "0 = until out of souls")
+
+    def _souls_tile(self, row, buy, refills):
+        """Buying souls: the switch, and the limit, dimmed while buying is off."""
+        tile = self._tile(row, "OUT OF SOULS")
+        switch = ui.Toggle(tile, "Buy 5 for 1 Kaku Gem", buy, bg=ui.PANEL)
+        switch.pack(anchor="w")
+        ui.Tooltip(switch, "Only at exactly 1 Kaku Gem: any other price stops the bot.")
+        line = tk.Frame(tile, bg=ui.PANEL)
+        line.pack(anchor="w", pady=(8, 0))
+        words = [tk.Label(line, text="at most", bg=ui.PANEL, font=ui.font(10))]
+        words[0].pack(side="left", padx=(0, 8))
+        ui.Stepper(line, refills, lo=0, width=3).pack(side="left")
+        words.append(tk.Label(line, text="times  (0 = no limit)", bg=ui.PANEL, font=ui.font(10)))
+        words[1].pack(side="left", padx=(8, 0))
+
+        def dim(*_):
+            for w in words:
+                w.configure(fg=ui.TEXT if buy.get() else ui.FAINT)
+        buy.trace_add("write", dim)
+        dim()
+
+    def _raid_cost(self):
+        souls = {"C": 1, "B": 2, "A": 3}.get(self.raid_diff.get(), 1)
+        return f"{souls} soul{'' if souls == 1 else 's'} a run"
 
     def _build_footer(self):
         foot = tk.Frame(self, bg=ui.BG)
