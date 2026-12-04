@@ -1,0 +1,20 @@
+{
+  "description": "Raid: opens the first raid target in Territory > Raid, selects difficulty C (1 soul), presses Commence Raid on the target's screen and on the team screen, and lets the battle play on Auto, again and again. Stops when the souls run out; it never buys souls. From another tab it taps Territory, then Raid.",
+  "rules": [
+    { "name": "raid_target", "template": "raid_select_difficulty",
+      "region": [0, 1110, 340, 1200],
+      "action": "raid_target", "cooldown": 4, "starts_stage": true,
+      "_comment": "The raid target's screen: select C, then Commence Raid (tgbot/raid.py)" },
+
+    { "name": "raid_team", "template": "raid_commence_team",
+      "region": [300, 1560, 780, 1700], "cooldown": 4, "starts_quest": true },
+
+    { "name": "raid_list", "template": "raid_title",
+      "region": [360, 180, 720, 280], "threshold": 0.95,
+      "action": "raid_list", "cooldown": 5 },
+
+    { "name": "territory_raid", "template": "nav_raid", "cooldown": 5 },
+
+    { "name": "go_to_territory", "template": "nav_territory", "threshold": 0.75, "cooldown": 5 }
+  ]
+}

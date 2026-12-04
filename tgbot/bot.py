@@ -10,6 +10,9 @@ template is on screen. Rules whose template image is missing are skipped.
     python bot.py --mode ward                         repeat the open Territory ward on A
     python bot.py --mode strike                       Strike: the highest ATK bonus ward, Soul Bonus x5, again and again
     python bot.py --mode strike --buy-souls --max-refills 5   ...and buy souls with 1 Kaku Gem, up to 5 times
+    python bot.py --mode raid                         Raid: a raid target at random on difficulty C, until the souls run out
+    python bot.py --mode raid --raid-difficulty A     ...on difficulty A (3 souls a run)
+    python bot.py --mode raid --buy-souls             ...and buy 5 souls for 1 Kaku Gem when they run out
     python bot.py --mode scan                         open every ward, update the ones the game changed or added
     python bot.py --runs 30 --shutdown                stop after 30 quests, then turn the PC off
     python bot.py --wards 14:30 --break-every 12-25 --break-minutes 3-10 --pause-chance 10 --max-hours 3
@@ -37,6 +40,7 @@ from .device import Device
 from .notify import notify_stop
 from . import pacing as pace
 from .pacing import Pacing
+from .raid import Raid
 from .scan import Scan
 from .story import BOOKS, Story
 from .strike import Strike
@@ -193,6 +197,7 @@ def run(args):
     story = Story(templates, default_thr, args.book, args.story_difficulty)
     wards = Wards(templates, args.wards, args.difficulty, getattr(args, "auto_repeat", False))
     strike = Strike(templates, args.buy_souls, args.max_refills)
+    raid = Raid(templates, args.buy_souls, args.max_refills, difficulty=args.raid_difficulty)
     scan = Scan(templates)
     if not args.test:
         setup_hotkeys()
@@ -209,12 +214,12 @@ def run(args):
         if describe_pace(args):
             print(describe_pace(args))
         print("Running. F8 = pause/resume, F10 or Ctrl+C = quit.", flush=True)
-        {"story": story, "strike": strike, "scan": scan}.get(args.mode, wards).announce()
+        {"story": story, "strike": strike, "raid": raid, "scan": scan}.get(args.mode, wards).announce()
 
     counts = {}
     state["started"] = True  # set-up went fine: errors from here on are mid-run
     try:
-        return _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan)
+        return _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan, raid)
     finally:
         if not args.test:
             print("Actions:", counts, flush=True)
@@ -250,7 +255,8 @@ def take_break(seconds):
         log("Break over.")
 
 
-def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=None):
+def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=None, raid=None):
+    raid = raid or Raid(templates)
     pacing = Pacing.from_args(args)
     spread = getattr(args, "tap_spread", None)
     spread = pace.TAP_SPREAD if spread is None else spread
@@ -305,6 +311,8 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
                     print("  " + wards.describe(screen, action))
                 elif action in ("strike_list", "strike_ward"):
                     print("  " + strike.describe(screen, action))
+                elif action in ("raid_list", "raid_target") and raid:
+                    print("  " + raid.describe(screen, action))
                 elif action in ("scan_list", "scan_ward") and scan:
                     print("  " + scan.describe(screen, action))
             return "test"
@@ -335,8 +343,11 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
                 "begin_battle": lambda: wards.begin_battle(screen, cleared) if args.mode == "ward" else {},
                 "strike_list": lambda: strike.strike_list(screen),
                 "strike_ward": lambda: strike.strike_ward(screen),
-                "recover_souls": lambda: strike.recover_souls(),
-                "confirm_soul_recovery": lambda: strike.confirm_soul_recovery(screen),
+                "recover_souls": lambda: raid.recover_souls() if args.mode == "raid" else strike.recover_souls(),
+                "confirm_soul_recovery": lambda: (raid.confirm_soul_recovery(screen) if args.mode == "raid"
+                                                  else strike.confirm_soul_recovery(screen)),
+                "raid_list": lambda: raid.raid_list(screen, dev),
+                "raid_target": lambda: raid.raid_target(screen),
                 "scan_list": lambda: scan.scan_list(dev),
                 "scan_ward": lambda: scan.scan_ward(screen),
             }
@@ -407,7 +418,7 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
                 quest_running = False
                 cleared += 1
                 log(f"Quests cleared this session: {cleared}")
-                {"story": story, "strike": strike}.get(args.mode, wards).cleared(cleared, args.runs)
+                {"story": story, "strike": strike, "raid": raid}.get(args.mode, wards).cleared(cleared, args.runs)
                 in_block = getattr(wards, "in_block", False)  # the game plays on by itself: no break
                 if pacing.time_up() and not in_block and not _last_quest(args, wards, cleared):
                     return _time_limit(args)
@@ -467,7 +478,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="bot.py", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--mode", default="story", choices=modes(),
-                   help="what to play: story (default), ward or strike; scan reads every ward and "
+                   help="what to play: story (default), ward, strike or raid; scan reads every ward and "
                         "updates the ones the game changed or added")
     p.add_argument("--wards", nargs="+", metavar="WARD:RUNS[:DIFF]",
                    help="ward queue, e.g. --wards 14:30 2:50:B  (ward 14 thirty times, then ward 2 "
@@ -482,11 +493,13 @@ def main(argv=None):
     p.add_argument("--auto-repeat", action="store_true",
                    help="ward queue: when 10 or more runs of a ward are left, turn on the game's AutoRepeat "
                         "and let it play 10 at a time; fewer are played one by one")
+    p.add_argument("--raid-difficulty", default="C", type=str.upper, choices=["C", "B", "A"],
+                   help="raid: the difficulty to play, C (1 soul a run, default), B (2) or A (3)")
     p.add_argument("--buy-souls", action="store_true",
-                   help="strike: when fewer than 5 souls are left, buy 5 for 1 Kaku Gem (only at that price) "
+                   help="strike or raid: when the souls run out, buy 5 for 1 Kaku Gem (only at that price) "
                         "instead of stopping")
     p.add_argument("--max-refills", type=int, default=0,
-                   help="strike with --buy-souls: buy souls at most this many times (0 = no limit)")
+                   help="strike or raid with --buy-souls: buy souls at most this many times (0 = no limit)")
     p.add_argument("--runs", type=int, default=0, help="stop after this many cleared quests (0 = no limit)")
     p.add_argument("--shutdown", action="store_true",
                    help="shut the PC down when the bot stops by itself (runs reached, story caught up, "
