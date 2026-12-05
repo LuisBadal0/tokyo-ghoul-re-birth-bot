@@ -37,6 +37,8 @@ jobs:
         run: |
           bash .github/scripts/test-release-notes.sh
           bash .github/scripts/release-notes.sh "$VERSION" > /dev/null
+      - name: Agent hooks work
+        run: bash .claude/hooks/test-hooks.sh
 
   build:
     needs: version
