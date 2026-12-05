@@ -17,6 +17,10 @@
   into one line, followed by GitHub's list of merged pull requests and the
   compare link to the previous release.
 - Never commit secrets, account data or build output.
+- Keep real secrets outside the project folder. The deny rules in
+  `.claude/settings.json` stop Claude's file tools and simple shell reads
+  (`cat`, `head`, `tail`) of secret files, but a script or a search such as
+  `grep -r` can still open them, and Codex has no such rules.
 
 ## Verification
 
@@ -36,10 +40,11 @@
   `REVIEW.md` to make it pass. Changes to them get their own PR.
 - After three failed rounds of fixing the same problem, stop and ask the owner.
 - Reviews follow `REVIEW.md`.
-- Hooks in `.claude/settings.json` install dependencies when a session starts
+- Hooks in `.claude/settings.json` (Claude Code) and `.codex/hooks.json`
+  (Codex) run the same scripts: they install dependencies when a session starts
   (`.claude/hooks/setup.sh`), format each edited file (`format.sh`) and run the
-  fast checks before Claude stops (`run-checks.sh`). Reading secrets and
-  force-pushing are denied there.
+  fast checks before the agent stops (`run-checks.sh`). Reading secrets and
+  force-pushing are denied in `.claude/settings.json`.
 
 ## Project
 
