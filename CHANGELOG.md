@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-06
+
 ### Changed
 
 - When a queued ward has changed in the game, the bot no longer plays whatever
