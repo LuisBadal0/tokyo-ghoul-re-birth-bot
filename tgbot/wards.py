@@ -16,7 +16,12 @@ are added to it, and their pictures win over the shipped ones.
 
 The game can change what a ward is. Before playing a queued ward, the bot
 reads its banner once (tgbot/banner.py); if the ward is no longer what its
-name says, it goes back without pressing Confirm and moves on.
+name says, it goes back without pressing Confirm and updates every ward, as
+the app's "Update wards" does (tgbot/scan.py). Then it plays each queued ward
+by its name, wherever that ward is now: a queued "Ward #10 Blue Quinque Ward"
+the game moved to #12 is played as #12. A queued ward no ward is any more is
+skipped. The update runs once a session; a ward still changed after it is
+skipped as before.
 """
 import json
 import time
@@ -410,6 +415,10 @@ class Wards:
         self.reads = TwoReads()  # a changed ward is updated only when two screenshots agree
         self.changed = []     # wards left out: the game changed them
         self.finish = None    # the run ends once the bot is back on the Incident list
+        for q in self.queue:  # what each queued ward is, to find it again if the game moves it
+            q["name"] = self.names.get(q["ward"], "")
+        self.scan = None      # the update of every ward, while it runs (tgbot/scan.py)
+        self.scanned = False  # once a session
 
     def _title(self, ward):
         name = self.names.get(ward, "")
@@ -450,6 +459,37 @@ class Wards:
         """(changed, what the banner looks like) for `ward`'s screen."""
         return banner.check(banner.crop(screen), banner.saved_banner(ward), self.shipped.get(ward, ""),
                             self.titles)
+
+    def _update_wards(self, ward, seen):
+        """The queued ward changed: go back and update every ward, then play
+        the queued wards by their names (open_ward, _after_update)."""
+        from .scan import Scan  # scan imports this module
+        name = self.target["name"]
+        log(f"Ward #{ward} changed in the game (it looks like {seen} now): updating every ward "
+            f"to find the {name}.")
+        self.scan, self.scanned = Scan(self.templates), True
+        label = f"leave_changed_ward_{ward}"
+        return {"tap_at": BACK_BUTTON, "label": label, "name": label}
+
+    def _after_update(self):
+        """Every ward is updated: each queued ward still to play is played
+        where its name is now, or skipped when no ward has its name."""
+        self.scan = None
+        self.labels, self.headers = load_pictures()
+        self.names = {n: v.get("name", "") for n, v in load_info().items()}
+        self.shipped = {n: v.get("name", "") for n, v in game_info().items() if isinstance(v, dict)}
+        for q in self.queue[self.index:]:
+            name, old = q["name"], q["ward"]
+            if not name or self.names.get(old) == name:
+                continue
+            found = sorted(n for n, now in self.names.items() if now == name)
+            if found:
+                q["ward"] = found[0]
+                log(f"The {name} is now Ward #{found[0]} (it was Ward #{old}): playing it there.")
+            else:
+                q["gone"] = True
+                log(f"Ward #{old} is no longer the {name}, and no ward is the {name} now. "
+                    "Skipping it.")
 
     def _skip_changed(self, screen, cleared, seen):
         """The ward on screen is not what it should be: never press Confirm on it."""
@@ -567,6 +607,8 @@ class Wards:
     def ward_screen(self, screen, cleared):
         if self.finish:
             raise self.finish
+        if self.scan:
+            return self.scan.scan_ward(screen)
         if self.in_block:
             return {}  # the game plays the block: Confirm, as it does
         want = self.difficulty
@@ -584,16 +626,21 @@ class Wards:
             if on not in self.checked:
                 changed, seen = self.ward_changed(screen, on)
                 if changed:
+                    # Once a session, a changed ward with a name sends the bot
+                    # to update every ward and find that name again.
+                    update = bool(self.target["name"]) and not self.scanned
                     now = changed_to(banner.crop(screen), on, self.titles)
-                    if now is None:  # an event's banner, or not a ward's: leave the ward alone
+                    if now is None and not update:  # an event's banner, or not a ward's: leave it alone
                         self.checked.add(on)
                         return self._skip_changed(screen, cleared, seen)
-                    if not self.reads.agree(on, now):
+                    if not self.reads.agree(on, now or seen):
                         if self.reads.tries[on] <= 3:  # read it again on the next screenshot
                             label = f"read_ward_{on}_again"
                             return {"tap": False, "label": label, "name": label}
                         self.checked.add(on)  # it keeps reading differently: not sure enough
                         return self._skip_changed(screen, cleared, seen)
+                    if update:  # two screenshots agree: the ward did change
+                        return self._update_wards(on, seen)
                     learn(screen, on, now, self.shipped.get(on, ""))
                     self.names[on] = self.shipped[on] = now
                 self.checked.add(on)
@@ -629,6 +676,14 @@ class Wards:
             raise self.finish
         if not self.queue:
             return {"tap": False}
+        if self.scan:
+            try:
+                return self.scan.scan_list(dev)
+            except Finished:  # every ward is updated: back to the queue
+                self._after_update()
+        while self.target.get("gone"):
+            self.changed.append(self.target["ward"])
+            self._advance(cleared)
         ward = self.target["ward"]
         pos = find_ward(dev, ward, self.details_tpl, self.labels)
         if pos:
@@ -639,6 +694,8 @@ class Wards:
         return {"tap": False}
 
     def describe(self, screen, action):
+        if self.scan:
+            return self.scan.describe(screen, "scan_ward" if action == "ward_screen" else "scan_list")
         if action == "ward_screen":
             return (f"ward #{ward_on_screen(screen, self.headers)}, "
                     f"selected difficulty: {selected_difficulty(screen)}, "

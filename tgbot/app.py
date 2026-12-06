@@ -1535,6 +1535,9 @@ class App(tk.Tk):
         elif re.match(r"(Updated|Added|Removed) ward #\d+", msg):
             # The bot saved what the game changed: show it on the cards now.
             self.reload_wards(int(re.search(r"#(\d+)", msg).group(1)))
+        elif re.match(r"The .+ is now Ward #\d+ \(it was Ward #\d+\)", msg):
+            new, old = map(int, re.findall(r"Ward #(\d+)", msg))
+            self._ward_moved(old, new)
         elif re.match(r"Ward #(\d+) is no longer the ", msg):
             self._ward_changed(int(re.match(r"Ward #(\d+)", msg).group(1)))
         elif re.match(r"Ward #(\d+) is not in the Incident list", msg):
@@ -1547,6 +1550,21 @@ class App(tk.Tk):
             if self.mode.get() == "story" and self.now_lbl.cget("text").startswith("Starting"):
                 self.now_lbl.configure(text=f"{BOOKS[self.book.get()]}  ·  {self.story_diff.get().title()}")
         self._refresh_subtitle()
+
+    def _ward_moved(self, old, new):
+        """The game moved a queued ward from `old` to `new` and the bot plays
+        it there: its queue entry (and saved progress) follow it, and so does
+        its place in the queue when `new` is not queued already."""
+        for i, q in enumerate(self.run_queue):
+            if q["ward"] == old and i >= self.run_pos:
+                q["ward"] = new
+                break
+        if old in self.order and new not in self.order and old in self.cards and new in self.cards:
+            self.order[self.order.index(old)] = new
+            self.cards[new].runs.set(self.cards[old].runs.get())
+            self.cards[new].diff.set(self.cards[old].diff.get())
+        self._save_progress()
+        self._refresh_order()
 
     def _ward_changed(self, ward):
         """The bot skipped `ward`: the game changed it."""
