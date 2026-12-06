@@ -101,7 +101,11 @@ class QueueTests(unittest.TestCase):
         self.save_unknown = wards.save_unknown
 
     def queue(self, *items):
-        return wards.Wards(load_templates(), list(items), "A")
+        w = wards.Wards(load_templates(), list(items), "A")
+        # Every ward was already updated this session (tests/test_moved_wards.py
+        # covers that update): a ward still changed after it is skipped.
+        w.scanned = True
+        return w
 
     def test_a_changed_ward_is_left_without_confirm_and_the_next_is_played(self):
         w = self.queue("20:2", "3:1")

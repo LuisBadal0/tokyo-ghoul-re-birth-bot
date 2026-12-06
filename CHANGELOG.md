@@ -10,6 +10,15 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Changed
+
+- When a queued ward has changed in the game, the bot no longer plays whatever
+  that ward number is now. It updates every ward, as **Update wards** does,
+  and then plays the ward you queued by its name under its new number: a
+  queued Ward #10 Blue Quinque Ward that the game moved to #12 is played as
+  #12. The queue and its saved progress follow it. A queued ward that is no
+  longer in the game is skipped and marked **CHANGED**.
+
 ## [1.10.2] - 2026-12-04
 
 ### Changed

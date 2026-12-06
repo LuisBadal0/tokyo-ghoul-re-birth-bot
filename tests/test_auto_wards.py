@@ -205,6 +205,7 @@ class DuringARunTests(ExeFolders):
 
     def test_a_ward_that_became_another_kind_is_updated_and_played(self):
         w = self.queue("20:2")
+        w.scanned = True  # every ward was already updated this session (tests/test_moved_wards.py)
         screen = ward_screen(HEADERS[20], shining(banner.saved_banner(3)))  # now Blue Quinque
         first = w.ward_screen(screen, cleared=0)
         self.assertEqual(first, {"tap": False, "label": "read_ward_20_again", "name": "read_ward_20_again"})
@@ -227,6 +228,7 @@ class DuringARunTests(ExeFolders):
 
     def test_an_event_banner_is_still_skipped(self):
         w = self.queue("14:1", "3:1")
+        w.scanned = True  # every ward was already updated this session (tests/test_moved_wards.py)
         change = w.ward_screen(ward_screen(HEADERS[14], banner.saved_banner(11)), cleared=0)
         self.assertEqual(change["tap_at"], wards.BACK_BUTTON)
         self.assertEqual(w.changed, [14])

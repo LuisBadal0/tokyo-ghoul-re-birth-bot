@@ -60,8 +60,9 @@ bot's human-like pace (waits, breaks, tap spread, time limit) and
 footer's Shutdown chip, `tgbot/device.py`
 talks to BlueStacks, `tgbot/updater.py` installs signed updates,
 `tgbot/scan.py` is the scan mode behind the app's "Update wards" (it updates
-changed wards and adds new ones), `tgbot/wards.py` also updates a ward it finds
-changed during a run, `tgbot/capture_ward.py` is the developer command that
+changed wards and adds new ones), `tgbot/wards.py` runs that scan during a run
+when a queued ward changed, then plays each queued ward by its name wherever it
+is now, `tgbot/capture_ward.py` is the developer command that
 saves one ward's pictures and name by hand,
 `tgbot/release_notes.py` reads the version's `CHANGELOG.md` section for the
 "What's new" window shown once per version, and `tgbot/selftest.py` checks a

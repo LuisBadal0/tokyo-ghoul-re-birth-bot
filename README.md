@@ -233,15 +233,21 @@ the game to react; when there is nothing to tap it looks again after
   reads its banner (top right): its colour and its title (Kagune, Quinque,
   Growth, Gold, Common Front, from `data/wards/titles`). If the banner no
   longer looks like the saved one *and* its colour or title is not what the
-  ward's name in `wards.json` says, the game has changed that ward. When the
-  banner is a normal ward's (a colour and one of those titles) and two
-  screenshots in a row agree, the bot updates the ward by itself: it saves the
-  new banner and name ("Updated ward #20: it is now the Blue Quinque Ward"),
-  the card follows, and it plays the ward. Otherwise (an event's banner such
-  as "One Who Devours", or exactly another ward's banner) it logs what it
-  looks like, saves the screen in `unknown/`, goes back without pressing
-  **Confirm** and moves on to the next ward; the app marks the ward
-  **CHANGED** and shows a warning at the top.
+  ward's name in `wards.json` says, the game has changed that ward. When two
+  screenshots in a row agree, the bot goes back without pressing **Confirm**
+  and updates every ward, as **Update wards** does (**Scan wards** below).
+  Then it plays each queued ward by its name, wherever the game put it: a
+  queued "Ward #10 Blue Quinque Ward" that is now #12 is played as #12 ("The
+  Blue Quinque Ward is now Ward #12 (it was Ward #10): playing it there"), and
+  the app's queue and saved progress follow it. A queued ward that no ward is
+  any more is skipped, and the app marks it **CHANGED**.
+  This update runs once a session. A ward still changed after it is handled
+  as before: when its banner is a normal ward's, the bot saves the new banner
+  and name ("Updated ward #20: it is now the Blue Quinque Ward") and plays it;
+  otherwise (an event's banner such as "One Who Devours", or exactly another
+  ward's banner) it saves the screen in `unknown/`, goes back without pressing
+  **Confirm**, moves on to the next ward and the app marks the ward
+  **CHANGED** with a warning at the top.
 - **Scan wards**: opens each ward in **Territory > Incident**, reads its number
   from "Ward #NN" and its banner, updates the wards the game changed and adds
   the ones it has never seen (with their "#NN" label from the list), then goes
@@ -299,8 +305,9 @@ Game updates can move wards to other numbers. The app lists the wards in
 
 ### Adding or updating a ward
 
-Wards update by themselves while the bot plays them (see **Changed wards**
-above). To check every ward at once, press **Update wards** (above the ward
+Wards update by themselves while the bot plays them: a queued ward that
+changed makes the bot update every ward and play that ward where it is now
+(see **Changed wards** above). To check every ward at once, press **Update wards** (above the ward
 list, or in the warning bar) with BlueStacks open and the bot stopped: the bot
 scans every ward in the Incident list (**Scan wards** above) and adds new ward
 numbers too.
