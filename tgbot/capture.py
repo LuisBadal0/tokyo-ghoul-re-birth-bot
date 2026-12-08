@@ -19,7 +19,7 @@ def main(argv=None):
     parser.add_argument("name", help="template name, e.g. ok_popup3")
     parser.add_argument("--folder", default="",
                         help="subfolder of data/templates: battle, popups, story, territory, ...")
-    parser.add_argument("--device", default="127.0.0.1:5555")
+    parser.add_argument("--device")
     args = parser.parse_args(argv)
 
     img = Device(args.device).screenshot()
