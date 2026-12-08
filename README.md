@@ -11,7 +11,7 @@ Plays Tokyo Ghoul: re Birth in BlueStacks for you:
   then ward #2 fifty times, choosing the difficulty for each and moving
   between wards through **Territory → Incident**.
 - **Strike**: opens the Strike ward with the highest ATK bonus (x1.1 to
-  x1.4), sets the **Soul Bonus** to x5 and fights the **Strong**
+  x1.4), sets the **Soul Bonus** to x5 and fights the **Weak**
   opponent, again and again until you have fewer than 5 souls, or, if you turn
   it on, buys 5 souls for 1 Kaku Gem and carries on.
 - **Raid**: opens a raid target picked at random in **Territory → Raid** and
@@ -143,7 +143,7 @@ python bot.py                            # story: the book and difficulty that a
 python bot.py --book re --story-difficulty hard   # story: Tokyo Ghoul:re on Hard
 python bot.py --wards 14:30 2:50:B       # ward 14 x30 on A, then ward 2 x50 on B
 python bot.py --mode ward                # repeat the ward whose screen is open, on A
-python bot.py --mode strike              # Strike: the highest ATK bonus ward, Soul Bonus x5, Strong opponent
+python bot.py --mode strike              # Strike: the highest ATK bonus ward, Soul Bonus x5, Weak opponent
 python bot.py --mode strike --buy-souls --max-refills 5   # ...buying souls for 1 Kaku Gem, up to 5 times
 python bot.py --mode raid                # Raid: a raid target at random on difficulty C, until the souls run out
 python bot.py --mode raid --raid-difficulty A   # ...on A (3 souls a run)
@@ -273,7 +273,7 @@ the game to react; when there is nothing to tap it looks again after
   and at "x0" the time until they refill). On it the bot presses **Rematch**
   and lets the game check: each run uses 5 souls, and with fewer the game
   asks "Recover Souls?", which the bot answers **Close** and stops (or buys,
-  see below). Then **Commence Strike**, and it picks the **Strong** opponent.
+  see below). Then **Commence Strike**, and it picks the **Weak** opponent.
   After the results the game is back on the same ward's screen and it goes
   again. A ward screen that is already open when the bot starts is played as
   it is, so its Win Streak goes on.

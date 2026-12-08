@@ -10,6 +10,10 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Changed
+
+- Strike fights the **Weak** opponent instead of the Strong one.
+
 ### Fixed
 
 - With two BlueStacks open, the bot no longer connects to the one opened
