@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-08
+
 ### Changed
 
 - Strike fights the **Weak** opponent instead of the Strong one.
