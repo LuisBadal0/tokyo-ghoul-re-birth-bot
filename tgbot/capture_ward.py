@@ -257,7 +257,7 @@ def main(argv=None):
     parser.add_argument("--reward", help='what it gives, e.g. "weapon mods"')
     parser.add_argument("--screen", help="a saved 1080x1920 screenshot to read instead of the emulator")
     parser.add_argument("--force", action="store_true", help="save a banner that looks wrong or borrowed")
-    parser.add_argument("--device", default="127.0.0.1:5555")
+    parser.add_argument("--device")
     args = parser.parse_args(argv)
 
     # Problems are printed (not raised) so the app, which reads this
