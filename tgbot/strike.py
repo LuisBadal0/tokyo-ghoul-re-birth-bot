@@ -5,7 +5,7 @@ Territory > Strike lists four wards. Some rows carry a yellow line such as
 "Multiplies the ATK of ghoul allies by 1.2" (or human allies, or all allies);
 the bot opens the row whose line ends in the highest multiplier: 1.4 when a
 row has it, else 1.3, 1.2 or 1.1. On the ward's screen it sets the Soul Bonus to five lit
-flames and presses Rematch, then Commence Strike, and picks the Strong
+flames and presses Rematch, then Commence Strike, and picks the Weak
 opponent (modes/strike.json); after the results the game comes back to the
 same ward's screen and it goes again. A ward screen already open when the
 bot starts is played as it is, keeping its Win Streak.
@@ -154,7 +154,7 @@ class Strike:
         self.bonus_tries = 0
 
     def announce(self):
-        log("Strike: the ward with the highest ATK bonus (x1.1 to x1.4), Soul Bonus x5, Strong opponent")
+        log("Strike: the ward with the highest ATK bonus (x1.1 to x1.4), Soul Bonus x5, Weak opponent")
         if self.buy_souls:
             limit = f"up to {self.max_refills} time{'' if self.max_refills == 1 else 's'}" if self.max_refills                 else "with no limit"
             log(f"Out of souls, it buys 5 for 1 Kaku Gem, {limit}.")

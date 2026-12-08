@@ -498,7 +498,7 @@ class App(tk.Tk):
         # Strike: the ward with the highest ATK bonus, with the x5 Soul Bonus, and a run limit.
         self.strike_panel, tiles = self._play_panel(
             "Strike", "The ward with the highest ATK bonus, again and again.",
-            ["Territory › Strike", "Best ATK bonus", "Soul Bonus x5", "Strong opponent"])
+            ["Territory › Strike", "Best ATK bonus", "Soul Bonus x5", "Weak opponent"])
         self._runs_tile(tiles, self.strike_runs)
         self._souls_tile(tiles, self.buy_souls, self.max_refills)
         for v in (self.strike_runs, self.buy_souls, self.max_refills):
