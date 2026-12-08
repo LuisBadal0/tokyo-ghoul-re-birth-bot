@@ -29,6 +29,8 @@ stays free.
 - BlueStacks **Settings → Advanced → Android Debug Bridge (ADB)** turned on.
   The bot uses the `HD-Adb.exe` that comes with BlueStacks. (With it off, the
   bot clicks with the real mouse instead, and waits while you use the PC.)
+- With more than one BlueStacks open, the bot asks each one which app it shows
+  and uses the one the game is open in, whatever its ADB port.
 - To run from source or rebuild the exe: Python 3 and
   `pip install -r requirements.txt`.
 
@@ -172,7 +174,7 @@ python bot.py --help                     # every option
 | `--shutdown`, `--shutdown-delay 300` | shut the PC down when the bot stops by itself or because of an error, after 60 (or 300) seconds |
 | `--no-notify` | no Windows notification when the bot stops by itself |
 | `--mouse` | click with the mouse even when ADB taps work |
-| `--device 127.0.0.1:5565` | another BlueStacks instance / ADB port |
+| `--device 127.0.0.1:5565` | use this BlueStacks instance / ADB port (default: the one the game is open in) |
 
 ## When it stops by itself
 

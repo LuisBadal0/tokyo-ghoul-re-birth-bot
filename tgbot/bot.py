@@ -529,7 +529,7 @@ def main(argv=None):
                    help="no Windows notification when the bot stops by itself or because of an error")
     p.add_argument("--test", action="store_true", help="only report what it sees, do not click")
     p.add_argument("--mouse", action="store_true", help="always click with the mouse, even if ADB taps work")
-    p.add_argument("--device", default="127.0.0.1:5555", help="BlueStacks adb address")
+    p.add_argument("--device", help="BlueStacks adb address (default: the BlueStacks the game is open in)")
     p.add_argument("--rules", default=paths.RULES, help="shared rules file")
     try:
         args = p.parse_args(argv)

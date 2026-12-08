@@ -35,6 +35,62 @@ BLUESTACKS_ADB = [
 ]
 
 
+GAME_PACKAGE = "com.tgrebirth.revival"
+DEFAULT_SERIAL = "127.0.0.1:5555"
+
+
+def bluestacks_conf_path():
+    """BlueStacks 5's bluestacks.conf, or None. It sits in the data folder the
+    installer chose (in the registry), or in ProgramData by default."""
+    folders = []
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\BlueStacks_nxt") as key:
+            folders.append(winreg.QueryValueEx(key, "UserDefinedDir")[0])
+    except OSError:
+        pass
+    folders.append(r"C:\ProgramData\BlueStacks_nxt")
+    for folder in folders:
+        path = os.path.join(folder, "bluestacks.conf")
+        if os.path.exists(path):
+            return path
+    return None
+
+
+def read_instances(text):
+    """{adb port: window title} for each BlueStacks instance in bluestacks.conf.
+
+    The port an instance is running on right now is `status.adb_port`: an
+    instance opened while another holds 5555 gets the next free one, while
+    its plain `adb_port` still says 5555.
+    """
+    found = {}
+    for line in text.splitlines():
+        key, sep, value = line.partition("=")
+        parts = key.strip().split(".")
+        if not sep or len(parts) < 4 or parts[:2] != ["bst", "instance"]:
+            continue
+        name, field = parts[2], ".".join(parts[3:])
+        found.setdefault(name, {})[field] = value.strip().strip('"')
+    ports = {}
+    for name, fields in found.items():
+        port = fields.get("status.adb_port") or fields.get("adb_port")
+        if port and port.isdigit():
+            ports[int(port)] = fields.get("display_name") or ""
+    return ports
+
+
+def bluestacks_instances():
+    path = bluestacks_conf_path()
+    if not path:
+        return {}
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            return read_instances(f.read())
+    except OSError:
+        return {}
+
+
 def find_adb():
     for path in BLUESTACKS_ADB + [shutil.which("adb")]:
         if path and os.path.exists(path):
@@ -71,15 +127,18 @@ class Device:
 
     raw = True  # False once a raw screenshot did not read: PNG from then on
 
-    def __init__(self, serial="127.0.0.1:5555", window_title="BlueStacks",
+    def __init__(self, serial=None, window_title="BlueStacks",
                  force_mouse=False, idle_seconds=2.0):
+        """`serial` None: use the BlueStacks the game is open in (see
+        find_game), so a second BlueStacks running something else is left alone."""
         self.adb = find_adb()
-        self.preferred = serial
-        self.serial = serial
         self.window_title = window_title
+        self.exact_title = False
+        self.preferred = serial  # None: reconnect() looks for the game
+        self.serial = serial or DEFAULT_SERIAL
         if not self.reconnect():
             raise SystemExit(
-                f"adb could not reach BlueStacks at {serial}.\n"
+                f"adb could not reach BlueStacks at {self.preferred}.\n"
                 "In BlueStacks: Settings > Advanced > turn on 'Android Debug Bridge',\n"
                 "then pass the address it shows with --device 127.0.0.1:<port>."
             )
@@ -109,17 +168,63 @@ class Device:
         return [line.split()[0] for line in out.splitlines()[1:]
                 if line.strip().endswith("\tdevice")]
 
+    def _game_state(self, serial):
+        """2 if the game is on screen on `serial`, 1 if it is only running, else 0."""
+        out = self._run(["-s", serial, "shell", "dumpsys window | grep mCurrentFocus"],
+                        use_serial=False).decode(errors="ignore")
+        if GAME_PACKAGE in out:
+            return 2
+        out = self._run(["-s", serial, "shell", "pidof", GAME_PACKAGE],
+                        use_serial=False).decode(errors="ignore")
+        return 1 if out.strip() else 0
+
+    def find_game(self):
+        """The adb address of the BlueStacks the game is open in, or None.
+
+        Asks every running BlueStacks instance (the ports in bluestacks.conf,
+        and whatever adb already lists) which app it shows. With mouse taps,
+        the bot then also clicks that instance's own window.
+        """
+        instances = bluestacks_instances()
+        for port in sorted(instances):
+            self._run(["connect", f"127.0.0.1:{port}"], use_serial=False)
+        online = self._online_devices()
+        best, best_state = None, 0
+        for serial in online:
+            state = self._game_state(serial)
+            if state > best_state:
+                best, best_state = serial, state
+            if state == 2:
+                break
+        if best is None:
+            return None
+        port = best.rpartition(":")[2]
+        if best.startswith("emulator-") and port.isdigit():
+            port = str(int(port) + 1)  # emulator-5554 is the one at 5555
+        title = instances.get(int(port)) if port.isdigit() else None
+        if title:
+            self.window_title, self.exact_title = title, True
+        if len(online) > 1:
+            print(f"  (the game is open in {title or 'BlueStacks'} at {best})", flush=True)
+        return best
+
     def reconnect(self):
         """(Re)attach to BlueStacks. ADB sometimes drops 127.0.0.1:<port>
         while the emulator keeps running; then reconnect, or fall back to
-        any other BlueStacks entry adb still lists (e.g. emulator-5554)."""
+        any other BlueStacks entry adb still lists (e.g. emulator-5554),
+        one with the game open first, so a second BlueStacks is not picked."""
+        if self.preferred is None:
+            self.preferred = self.find_game() or DEFAULT_SERIAL
         self._run(["connect", self.preferred], use_serial=False)
         online = self._online_devices()
-        for candidate in [self.preferred] + online:
-            if candidate in online:
-                self.serial = candidate
-                return True
-        return False
+        if self.preferred in online:
+            self.serial = self.preferred
+            return True
+        if not online:
+            return False
+        with_game = [s for s in online if self._game_state(s)]
+        self.serial = (with_game or online)[0]
+        return True
 
     def _grab(self):
         if self.raw:
@@ -157,7 +262,9 @@ class Device:
                 found.append(hwnd)
 
         def top(hwnd, _):
-            if win32gui.IsWindowVisible(hwnd) and win32gui.GetWindowText(hwnd).startswith(self.window_title):
+            text = win32gui.GetWindowText(hwnd)
+            named = text == self.window_title if self.exact_title else text.startswith(self.window_title)
+            if win32gui.IsWindowVisible(hwnd) and named:
                 win32gui.EnumChildWindows(hwnd, child, None)
 
         win32gui.EnumWindows(top, None)

@@ -14,6 +14,14 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 - Strike fights the **Weak** opponent instead of the Strong one.
 
+### Fixed
+
+- With two BlueStacks open, the bot no longer connects to the one opened
+  first and stops with "BlueStacks must be set to 1080x1920". It asks each
+  BlueStacks which app is on screen and uses the one Tokyo Ghoul is open in,
+  even when that one got a different ADB port. With mouse clicks, it clicks
+  that BlueStacks' window too.
+
 ## [1.11.0] - 2026-12-06
 
 ### Changed
