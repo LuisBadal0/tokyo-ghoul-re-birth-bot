@@ -1670,7 +1670,8 @@ class App(tk.Tk):
                             f"Downloading v{version}"),
             "verifying": (ui.MUTED, False, False, "Checking update\u2026", f"Checking v{version}"),
             "ready": (ui.GREEN, False, True, "", f"v{version} is ready: restart to finish updating."),
-            "failed": (ui.ACCENT, False, True, "Update failed", f"Update failed: {u.error}. Click to retry."),
+            "failed": (ui.ACCENT, False, True, "Update failed",
+                       f"Update failed: {(u.error or '').rstrip('.')}. Click to retry."),
         }[u.state]
         if self._manual_check and u.state == "current":
             self._manual_check = False

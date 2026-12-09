@@ -20,8 +20,10 @@ name says, it goes back without pressing Confirm and updates every ward, as
 the app's "Update wards" does (tgbot/scan.py). Then it plays each queued ward
 by its name, wherever that ward is now: a queued "Ward #10 Blue Quinque Ward"
 the game moved to #12 is played as #12. A queued ward no ward is any more is
-skipped. The update runs once a session; a ward still changed after it is
-skipped as before.
+skipped. The update runs once a session. After it, a queued ward that still
+shows another ward's banner, or an event's, is skipped; one with a banner new
+to the bot that reads the same on two screenshots is saved under its new name
+and played.
 """
 import json
 import time
