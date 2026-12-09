@@ -155,6 +155,26 @@ class AppTests(unittest.TestCase):
         app._track("[12:05:00] Ward #17 Red Kagune Ward: 1/30 runs done · 1/31 in total")
         self.assertEqual(app.run_queue[0]["done"], 1)
 
+    def test_the_queue_follows_two_queued_wards_the_game_swapped(self):
+        app = MovingApp()
+        app.order = [20, 17]
+        app.run_queue = [{"ward": 20, "runs": 30, "diff": "B", "base": 0, "done": 0},
+                         {"ward": 17, "runs": 10, "diff": "A", "base": 0, "done": 0}]
+        # The bot moves each queued ward in turn, so the queue is half-swapped in between.
+        app._track("[12:00:00] The Red Kagune Ward is now Ward #17 (it was Ward #20): playing it there.")
+        app._track("[12:00:00] The Blue Kagune Ward is now Ward #20 (it was Ward #17): playing it there.")
+        # The bot plays #17 (Red Kagune, 30 on B), then #20 (Blue Kagune, 10 on A): so does the app.
+        self.assertEqual([(q["ward"], q["runs"], q["diff"]) for q in app.run_queue], [(17, 30, "B"), (20, 10, "A")])
+        self.assertEqual(app.order, [17, 20])
+        app.cards[17].runs.set.assert_called_with("30")
+        app.cards[17].diff.set.assert_called_with("B")
+        app.cards[20].runs.set.assert_called_with("10")
+        app.cards[20].diff.set.assert_called_with("A")
+        # The first run of the Red Kagune Ward counts for it, not for the Blue Kagune Ward.
+        app._track("[12:05:00] Ward #17 Red Kagune Ward: 1/30 runs done · 1/40 in total")
+        self.assertEqual([q["done"] for q in app.run_queue], [1, 0])
+        self.assertEqual(app.run_pos, 0)
+
     def test_a_ward_gone_from_the_game_is_marked_skipped(self):
         app = MovingApp()
         app._track("[12:00:00] Ward #20 is no longer the Red Kagune Ward, and no ward is the "

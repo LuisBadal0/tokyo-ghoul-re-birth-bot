@@ -29,11 +29,11 @@ import time
 from . import banner
 from .common import Finished, log
 from .vision import best_match, save_unknown
-from .wards import (BACK_BUTTON, TwoReads, changed_to, cut_label, game_info, header_of, learn, list_rows,
-                    load_pictures, read_number, scroll_to_top)
+from .wards import (BACK_BUTTON, LIST_END_AFTER, TwoReads, changed_to, cut_label, game_info, header_of, learn,
+                    list_rows, load_pictures, read_number, scroll_to_top)
 
 DETAILS_X = 795  # the Details buttons' x in the Incident list
-MAX_SCROLLS = 15
+MAX_SCROLLS = 16  # one more than before LIST_END_AFTER, so the scan still reaches as far down
 
 
 class Scan:
@@ -64,7 +64,7 @@ class Scan:
         """Tap the Details of the first row not looked at yet; when every row
         has been, end the scan."""
         scroll_to_top(dev)
-        last = None
+        last, still = None, 0
         for _ in range(MAX_SCROLLS):
             screen = dev.screenshot()
             rows = list_rows(screen, self.details_tpl, self.labels)
@@ -80,7 +80,8 @@ class Scan:
                         self.opened = {"ward": None, "label": label}
                         return {"tap_at": (DETAILS_X, dy), "label": "scan_open_new_ward"}
             shown = [ward for _, ward, _ in rows]
-            if shown == last:
+            still = still + 1 if shown == last else 0
+            if still >= LIST_END_AFTER:
                 self._finish(reached_end=True)  # the end of the list
             last = shown
             dev.swipe(540, 1200, 540, 900, 1500)  # slow drag, about one row
