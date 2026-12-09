@@ -282,16 +282,23 @@ def scroll_to_top(dev):
     time.sleep(1.2)
 
 
-def find_ward(dev, ward, details_tpl, labels, max_steps=12):
+# The list is at its end when this many scrolls in a row leave the same rows
+# on screen. One is not enough: a swipe adb drops for a moment (the emulator
+# busy) also leaves them, and then wards further down would be taken as gone.
+LIST_END_AFTER = 2
+
+
+def find_ward(dev, ward, details_tpl, labels, max_steps=13):
     """On the Incident list, scroll until `ward` shows; return its Details
     button position, or None if it is not in the list."""
     scroll_to_top(dev)
-    last = None
+    last, still = None, 0
     for _ in range(max_steps):
         rows = visible_wards(dev.screenshot(), details_tpl, labels)
         if ward in rows:
             return rows[ward]
-        if last is not None and set(rows) == last:
+        still = still + 1 if set(rows) == last else 0
+        if still >= LIST_END_AFTER:
             return None  # reached the end of the list
         last = set(rows)
         dev.swipe(540, 1200, 540, 900, 1500)  # slow drag, about one row

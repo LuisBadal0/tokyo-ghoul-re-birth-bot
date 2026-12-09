@@ -10,6 +10,13 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- A scroll of the Incident list that BlueStacks drops for a moment no longer
+  counts as the end of the list. Before, **Update wards** could take every
+  ward further down as gone and remove it from the app, and a queued ward
+  further down could be skipped as "not in the Incident list".
+
 ## [1.11.1] - 2026-12-08
 
 ### Changed
