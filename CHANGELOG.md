@@ -10,6 +10,13 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- With BlueStacks' Android Debug Bridge setting off, the ward queue and
+  **Update wards** now stop at Start and say which setting to turn on. Before,
+  they crashed on the first Incident list, because mouse clicks cannot scroll
+  it, and a shutdown you had set turned the PC off.
+
 ## [1.11.1] - 2026-12-08
 
 ### Changed
