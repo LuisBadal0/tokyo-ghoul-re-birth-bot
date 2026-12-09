@@ -156,7 +156,8 @@ class Strike:
     def announce(self):
         log("Strike: the ward with the highest ATK bonus (x1.1 to x1.4), Soul Bonus x5, Weak opponent")
         if self.buy_souls:
-            limit = f"up to {self.max_refills} time{'' if self.max_refills == 1 else 's'}" if self.max_refills                 else "with no limit"
+            limit = (f"up to {self.max_refills} time{'' if self.max_refills == 1 else 's'}"
+                     if self.max_refills else "with no limit")
             log(f"Out of souls, it buys 5 for 1 Kaku Gem, {limit}.")
 
     def _may_buy(self):
