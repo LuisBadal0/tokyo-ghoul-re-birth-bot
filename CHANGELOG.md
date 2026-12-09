@@ -10,6 +10,11 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- Closing the window while the bot runs and answering **No** to "Stop it and
+  close?" no longer cancels an update that is downloading.
+
 ## [1.11.1] - 2026-12-08
 
 ### Changed
