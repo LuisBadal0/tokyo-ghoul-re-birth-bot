@@ -12,6 +12,26 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ### Fixed
 
+- When the game swaps two wards that are both in your queue, the queue panel,
+  the saved progress and Continue now follow both of them. Before, the runs of
+  one ward were counted for the other, and Start no longer offered to continue.
+- A scroll of the Incident list that BlueStacks drops for a moment no longer
+  counts as the end of the list. Before, **Update wards** could take every
+  ward further down as gone and remove it from the app, and a queued ward
+  further down could be skipped as "not in the Incident list".
+- When a queued ward's screen keeps reading as another ward (for example after
+  a game update changes how "Ward #NN" looks), the bot now stops after three
+  tries and saves the screen in `unknown/`. Before, it went between the
+  Incident list and that ward's screen until you stopped it, and a shutdown
+  you had set never came.
+- With BlueStacks' Android Debug Bridge setting off, the ward queue and
+  **Update wards** now stop at Start and say which setting to turn on. Before,
+  they crashed on the first Incident list, because mouse clicks cannot scroll
+  it, and a shutdown you had set turned the PC off.
+- A save cut short by a full disk or a power cut no longer loses the ward
+  queue's saved progress, the app's settings or the wards the bot updated.
+  Before, such a save left the file half-written, and a half-written list of
+  updated wards made every later ward update fail.
 - The Windows notification shows when the bot stops even if its text holds a
   curly quote, for example from a BlueStacks name such as "Ana’s game".
   Before, such text broke the notification, and PowerShell read the rest of the

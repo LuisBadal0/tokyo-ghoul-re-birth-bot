@@ -57,6 +57,27 @@ def ensure_folder(path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
 
 
+def save_text(path, text):
+    """Write `text` (UTF-8) to `path` in one step, creating its folder. The
+    text goes to a file beside it first, which then takes its place: a save
+    cut short (a full disk, a power cut) leaves the old file as it was, never
+    half-written. Raises OSError like open() when it cannot be saved."""
+    ensure_folder(path)
+    temporary = f"{path}.{os.getpid()}.tmp"
+    try:
+        with open(temporary, "wb") as f:
+            f.write(text.encode("utf-8"))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            os.remove(temporary)
+        except OSError:
+            pass
+        raise
+
+
 def same(a, b):
     """True when two paths are the same file or folder (run from source)."""
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
