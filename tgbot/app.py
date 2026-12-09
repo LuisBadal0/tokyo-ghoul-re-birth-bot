@@ -1301,6 +1301,7 @@ class App(tk.Tk):
             # starting again, so it must not turn the PC off mid-run.
             self._cancel_shutdown()
         self._clear_changed()  # this run reads the banners again
+        self._moves = None  # wards the game moved, as this run finds them (_ward_moved)
         self._write("> bot " + " ".join(cmd[cmd.index("--control") + 1:]) + "\n")
         self.stop_reason = None
         self.error_detail = ""  # the bot's "Error: ..." line, if it could not start
@@ -1554,15 +1555,30 @@ class App(tk.Tk):
     def _ward_moved(self, old, new):
         """The game moved a queued ward from `old` to `new` and the bot plays
         it there: its queue entry (and saved progress) follow it, and so does
-        its place in the queue when `new` is not queued already."""
+        its place in the queue, with its runs and difficulty, when no other
+        queued ward stays on `new`.
+
+        The bot reports one move at a time. When the game swapped queued
+        wards, the moves are applied together: an entry is found by the ward
+        it was queued as, never by one an earlier move gave it."""
         for i, q in enumerate(self.run_queue):
-            if q["ward"] == old and i >= self.run_pos:
+            if q.setdefault("queued", q["ward"]) == old and q["ward"] == old and i >= self.run_pos:
                 q["ward"] = new
                 break
-        if old in self.order and new not in self.order and old in self.cards and new in self.cards:
-            self.order[self.order.index(old)] = new
-            self.cards[new].runs.set(self.cards[old].runs.get())
-            self.cards[new].diff.set(self.cards[old].diff.get())
+        if getattr(self, "_moves", None) is None:
+            # The queue as it was before the game moved anything this run.
+            self._moves, self._order_before = {}, list(self.order)
+            self._settings_before = {n: (self.cards[n].runs.get(), self.cards[n].diff.get())
+                                     for n in self.order if n in self.cards}
+        self._moves[old] = new
+        order = [self._moves.get(n, n) for n in self._order_before]
+        if len(set(order)) == len(order) and all(n in self.cards for n in order):
+            self.order = order
+            for was, now in self._moves.items():
+                if was in self._settings_before:
+                    runs, diff = self._settings_before[was]
+                    self.cards[now].runs.set(runs)
+                    self.cards[now].diff.set(diff)
         self._save_progress()
         self._refresh_order()
 

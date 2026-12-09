@@ -12,6 +12,9 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ### Fixed
 
+- When the game swaps two wards that are both in your queue, the queue panel,
+  the saved progress and Continue now follow both of them. Before, the runs of
+  one ward were counted for the other, and Start no longer offered to continue.
 - A scroll of the Incident list that BlueStacks drops for a moment no longer
   counts as the end of the list. Before, **Update wards** could take every
   ward further down as gone and remove it from the app, and a queued ward
