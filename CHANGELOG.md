@@ -10,6 +10,13 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- The Windows notification shows when the bot stops even if its text holds a
+  curly quote, for example from a BlueStacks name such as "Ana’s game".
+  Before, such text broke the notification, and PowerShell read the rest of the
+  text as commands.
+
 ## [1.11.1] - 2026-12-08
 
 ### Changed

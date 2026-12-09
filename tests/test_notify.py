@@ -1,10 +1,14 @@
 """Notifications show the bot's name and icon, not Windows PowerShell's."""
+import base64
 import os
+import re
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
 
 from tgbot import notify, paths
+from tgbot.common import NO_WINDOW
 
 
 class FakeRegistry:
@@ -67,6 +71,43 @@ class RegisterAppTest(unittest.TestCase):
         script = run.call_args.args[0][-1]
         self.assertIn("CreateToastNotifier('TokyoGhoulBot')", script)
         self.assertNotIn("powershell.exe", script)
+
+
+class QuotesInTheTextTest(unittest.TestCase):
+    """Text from an error (a BlueStacks instance's name, a folder) can hold
+    any quote. PowerShell ends a '...' string at ' and also at the curly
+    quotes, so the toast must still show the text, and none of it may be read
+    as PowerShell."""
+    TITLE = "Tokyo Ghoul bot crashed"
+    TEXT = "RuntimeError: No 'Ana’s ‘game’' window found ‚‛ {app} $env:PATH"
+
+    def script(self):
+        with mock.patch.object(notify, "register_app", return_value="TokyoGhoulBot"), \
+                mock.patch.object(notify, "run_hidden", return_value=b"shown") as run:
+            self.assertTrue(notify.notify(self.TITLE, self.TEXT))
+        return run.call_args.args[0][-1]
+
+    def test_the_text_reaches_the_toast_unchanged(self):
+        script = self.script()
+        for quote in "‘’‚‛":
+            self.assertNotIn(quote, script)
+        encoded = re.search(r"FromBase64String\('([A-Za-z0-9+/=]*)'\)", script)
+        self.assertIsNotNone(encoded, "the toast's XML is not passed as base64")
+        self.assertEqual(base64.b64decode(encoded.group(1)).decode("utf-8"), notify.toast_xml(self.TITLE, self.TEXT))
+        self.assertIn("CreateToastNotifier('TokyoGhoulBot')", script)
+
+    def test_powershell_reads_the_script_as_written(self):
+        # Windows PowerShell only parses the script here: nothing runs, no toast shows.
+        parse = ("$t = $null; $e = $null; "
+                 "$ast = [System.Management.Automation.Language.Parser]::ParseInput($env:TG_TOAST_SCRIPT, [ref]$t, [ref]$e); "
+                 "'errors=' + $e.Count; "
+                 "$ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true) | "
+                 "ForEach-Object { 'command=' + $_.GetCommandName() }")
+        out = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", parse],
+                             env=dict(os.environ, TG_TOAST_SCRIPT=self.script()), capture_output=True, text=True,
+                             stdin=subprocess.DEVNULL, timeout=60, creationflags=NO_WINDOW).stdout.split()
+        self.assertIn("errors=0", out)
+        self.assertEqual([line for line in out if line.startswith("command=")], ["command=New-Object"] * 2)
 
 
 if __name__ == "__main__":
