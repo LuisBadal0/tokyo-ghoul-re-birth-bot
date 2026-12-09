@@ -83,7 +83,9 @@ class SaveCutShortTests(unittest.TestCase):
     def test_the_updated_wards_survive_a_save_cut_short(self):
         mine = os.path.join(self.folder, "updated-wards")
         captured = os.path.join(mine, "captured.json")
-        with mock.patch.multiple(paths, USER_WARDS=mine, USER_WARD_CAPTURED=captured):
+        # Next to the exe, as in the app: the log names the file relative to ROOT,
+        # which may be on another drive than Temp.
+        with mock.patch.multiple(paths, ROOT=self.folder, USER_WARDS=mine, USER_WARD_CAPTURED=captured):
             capture_ward.update_info(20, "Blue Quinque Ward", "weapon mods")
             with mock.patch("builtins.open", FullDisk(self.folder)), self.assertRaises(OSError):
                 capture_ward.update_info(3, "Red Kagune Ward", "weapon mods")
