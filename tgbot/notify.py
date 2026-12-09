@@ -5,6 +5,7 @@ installed, but under the bot's own name and icon. A notification never stops
 the bot: if it cannot be shown, the reason is logged and the bot carries on
 (for example, with the shutdown).
 """
+import base64
 import os
 import re
 import shutil
@@ -30,7 +31,7 @@ $ErrorActionPreference = 'Stop'
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null
 $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
-$xml.LoadXml('{xml}')
+$xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{xml}')))
 $toast = New-Object Windows.UI.Notifications.ToastNotification $xml
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{app}').Show($toast)
 """
@@ -64,10 +65,12 @@ def register_app(icon=paths.ICON, icon_copy=ICON_COPY, key=REGISTRY_KEY):
 
 def notify(title, message):
     """Show a Windows notification. Returns True if Windows accepted it."""
-    # The XML goes inside a single-quoted PowerShell string: double any '.
     # Characters XML cannot hold (e.g. from an error message) would break it.
     title, message = (re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", s) for s in (title, message))
-    xml = toast_xml(title, message).replace("'", "''")
+    # The XML goes into the script as base64: the text can hold ' and the
+    # curly quotes, which also end a PowerShell '...' string, and none of it
+    # may be read as PowerShell.
+    xml = base64.b64encode(toast_xml(title, message).encode("utf-8")).decode("ascii")
     # The app id first: the message itself could contain the text "{app}".
     script = SCRIPT.replace("{app}", register_app()).replace("{xml}", xml)
     try:
