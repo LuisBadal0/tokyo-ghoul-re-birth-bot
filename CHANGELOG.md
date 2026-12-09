@@ -36,6 +36,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   curly quote, for example from a BlueStacks name such as "Ana’s game".
   Before, such text broke the notification, and PowerShell read the rest of the
   text as commands.
+- Closing the window while the bot runs and answering **No** to "Stop it and
+  close?" no longer cancels an update that is downloading.
 
 ## [1.11.1] - 2026-12-08
 

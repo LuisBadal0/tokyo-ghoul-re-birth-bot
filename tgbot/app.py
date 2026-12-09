@@ -1742,12 +1742,12 @@ class App(tk.Tk):
         self._show_update()
 
     def _close(self):
-        self.updater.close()
         if self.proc and self.proc.poll() is None:
             if not messagebox.askyesno(TITLE, "The bot is running. Stop it and close?"):
-                return
+                return  # it stays open: so does an update that is downloading
             self.stop_reason = "quit"  # you stopped it: never a crash, never a shutdown
             self._kill_bot()
+        self.updater.close()
         self._store()
         self.destroy()
 
