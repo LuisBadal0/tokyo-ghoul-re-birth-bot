@@ -383,6 +383,10 @@ COUNTER_REGION = (880, 1760, 1080, 1835)
 COUNTER_THRESHOLD = 0.95
 COUNTER_MARGIN = 0.03
 
+# Ward screens in a row that read as another ward than the queued one before
+# the bot stops: the first can be a screen that was open when it started.
+MAX_WRONG_SCREENS = 3
+
 
 class Wards:
     """Handles the "ward_screen" and "open_ward" actions of modes/ward.json,
@@ -406,6 +410,7 @@ class Wards:
         self.index = 0
         self.base = 0  # clears counted when the current ward started
         self.select_tries = 0
+        self.wrong_screens = 0  # ward screens in a row that were not the queued ward's
         self.skipped = []  # wards left out: no active incident
         self.names = {n: v.get("name", "") for n, v in load_info().items()}
         # What each ward should be (the same names; kept apart for the log).
@@ -437,6 +442,7 @@ class Wards:
         self.index += 1
         self.base = cleared
         self.select_tries = 0
+        self.wrong_screens = 0
         if self.index >= len(self.queue):
             if self.changed and cleared == 0:
                 log("None of the queued wards was played: the game's wards seem to have changed.")
@@ -490,6 +496,24 @@ class Wards:
                 q["gone"] = True
                 log(f"Ward #{old} is no longer the {name}, and no ward is the {name} now. "
                     "Skipping it.")
+
+    def _leave_other_ward(self, screen, on):
+        """A ward screen that is not the queued ward's: back to the list. When
+        the queued ward's own row keeps opening a screen that reads as another
+        ward (or none), its "Ward #NN" no longer looks like the saved one: stop,
+        rather than go between the list and that screen for ever (the taps
+        alternate, so the repeated-tap limit never sees it)."""
+        self.wrong_screens += 1
+        if self.wrong_screens >= MAX_WRONG_SCREENS:
+            ward = self.target["ward"]
+            seen = f"Ward #{on}" if on is not None else "no saved ward"
+            log(f"Opened Ward #{ward} {self.wrong_screens} times, but its screen reads as {seen}: "
+                "the game may show the ward's number differently now. Stopping.")
+            save_unknown(screen)
+            log("The screen is saved in unknown/.")
+            raise Finished("stuck")
+        label = f"leave_ward_{on}"
+        return {"tap_at": BACK_BUTTON, "label": label, "name": label}
 
     def _skip_changed(self, screen, cleared, seen):
         """The ward on screen is not what it should be: never press Confirm on it."""
@@ -621,8 +645,8 @@ class Wards:
                 return {"tap_at": BACK_BUTTON, "label": "leave_ward", "name": "leave_ward"}
             on = ward_on_screen(screen, self.headers)
             if on != self.target["ward"]:
-                label = f"leave_ward_{on}"
-                return {"tap_at": BACK_BUTTON, "label": label, "name": label}
+                return self._leave_other_ward(screen, on)
+            self.wrong_screens = 0
             if on not in self.checked:
                 changed, seen = self.ward_changed(screen, on)
                 if changed:

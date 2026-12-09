@@ -10,6 +10,14 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- When a queued ward's screen keeps reading as another ward (for example after
+  a game update changes how "Ward #NN" looks), the bot now stops after three
+  tries and saves the screen in `unknown/`. Before, it went between the
+  Incident list and that ward's screen until you stopped it, and a shutdown
+  you had set never came.
+
 ## [1.11.1] - 2026-12-08
 
 ### Changed
