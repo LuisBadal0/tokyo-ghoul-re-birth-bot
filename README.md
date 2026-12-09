@@ -28,7 +28,9 @@ stays free.
   size the bot stops at Start and says the size it found.
 - BlueStacks **Settings → Advanced → Android Debug Bridge (ADB)** turned on.
   The bot uses the `HD-Adb.exe` that comes with BlueStacks. (With it off, the
-  bot clicks with the real mouse instead, and waits while you use the PC.)
+  bot clicks with the real mouse instead, and waits while you use the PC. The
+  ward queue and **Update wards** need it on: they scroll the Incident list,
+  which mouse clicks cannot do, so they stop at Start and say so.)
 - With more than one BlueStacks open, the bot asks each one which app it shows
   and uses the one the game is open in, whatever its ADB port.
 - To run from source or rebuild the exe: Python 3 and
