@@ -10,6 +10,13 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- When a ward in the queue is skipped (no active incident, or the game no
+  longer has it), the bot no longer takes a break or stops for the time limit
+  right after the queue's last quest, and the log's "in total" counts only the
+  quests the queue plays.
+
 ## [1.11.1] - 2026-12-08
 
 ### Changed

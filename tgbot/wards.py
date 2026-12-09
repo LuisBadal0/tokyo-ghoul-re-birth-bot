@@ -661,13 +661,18 @@ class Wards:
                 f"starting run {cleared - self.base + 1}/{t['runs']}")
         return {}
 
+    def planned(self):
+        """The quests the queue plays in all, as far as is known now: what the
+        wards before this one played (a skipped ward counts only the runs it
+        played) and the runs of this ward and the next ones still in the game."""
+        return self.base + sum(q["runs"] for q in self.queue[self.index:] if not q.get("gone"))
+
     def cleared(self, count, runs):
         """Log line after a quest is cleared."""
         if self.queue:
             t = self.target
-            total = sum(q["runs"] for q in self.queue)
             log(f"{self._title(t['ward'])}: {count - self.base}/{t['runs']} runs done "
-                f"· {count}/{total} in total")
+                f"· {count}/{self.planned()} in total")
         else:
             log(f"Run {count}/{runs} done" if runs else f"Run {count} done")
 
