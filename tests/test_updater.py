@@ -103,6 +103,71 @@ class DownloadTests(unittest.TestCase):
                 self.assertEqual(list(Path(folder).iterdir()), [])
 
 
+class Dropping(Response):
+    """A download whose connection fails after the first chunk."""
+
+    def __init__(self, data, error):
+        super().__init__(data)
+        self.error, self.reads = error, 0
+
+    def read(self, size=-1):
+        self.reads += 1
+        if self.reads > 1:
+            raise self.error
+        return super().read(min(size, 3))
+
+
+class DownloadProblemTests(unittest.TestCase):
+    """Each way a download can fail says what went wrong, and leaves nothing behind."""
+    NETWORK = "Check your internet connection"
+
+    def download(self, payload, opener, folder=None):
+        data = manifest(payload=payload)
+        release = updater.read_manifest(data, sign(data), PUBLIC)
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(folder or tmp) / "TokyoGhoulBot.exe.new"
+            with self.assertRaises(updater.UpdateError) as failed:
+                updater.download(release, target, opener=opener)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+        return str(failed.exception)
+
+    def test_no_connection_is_a_network_problem(self):
+        import urllib.error
+
+        def offline(url, timeout=30):
+            raise urllib.error.URLError("getaddrinfo failed")
+        message = self.download(b"new exe", offline)
+        self.assertIn(self.NETWORK, message)
+        self.assertNotIn("disk", message)
+
+    def test_a_connection_lost_half_way_is_a_network_problem(self):
+        for error in (TimeoutError("The read operation timed out"), ConnectionResetError(10054, "reset")):
+            with self.subTest(error=error):
+                message = self.download(b"new exe", lambda url, timeout=30: Dropping(b"new exe", error))
+                self.assertIn(self.NETWORK, message)
+                self.assertNotIn("disk", message)
+
+    def test_a_download_that_ends_early_is_not_called_unsigned(self):
+        # The server closed the connection before the signed size arrived.
+        message = self.download(b"new exe", opener_for({updater.download_url("v9.9.9",
+                                                                             updater.asset_name("9.9.9")): b"new"}))
+        self.assertIn(self.NETWORK, message)
+        self.assertNotIn("signature", message)
+
+    def test_a_download_with_other_contents_is_refused_as_unsigned(self):
+        url = updater.download_url("v9.9.9", updater.asset_name("9.9.9"))
+        for served in (b"NEW EXE", b"new exe plus more"):
+            with self.subTest(served=served):
+                self.assertIn("does not match its signature", self.download(b"new exe", opener_for({url: served})))
+
+    def test_a_file_that_cannot_be_written_is_a_disk_problem(self):
+        url = updater.download_url("v9.9.9", updater.asset_name("9.9.9"))
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "no such folder"
+            message = self.download(b"new exe", opener_for({url: b"new exe"}), folder=missing)
+        self.assertIn("could not be saved on this computer", message)
+
+
 class SwapTests(unittest.TestCase):
     def test_helper_is_plain_ascii(self):
         updater.HELPER.encode("ascii")
