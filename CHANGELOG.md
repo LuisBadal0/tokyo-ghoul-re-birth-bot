@@ -32,6 +32,10 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   queue's saved progress, the app's settings or the wards the bot updated.
   Before, such a save left the file half-written, and a half-written list of
   updated wards made every later ward update fail.
+- The Windows notification shows when the bot stops even if its text holds a
+  curly quote, for example from a BlueStacks name such as "Ana’s game".
+  Before, such text broke the notification, and PowerShell read the rest of the
+  text as commands.
 
 ## [1.11.1] - 2026-12-08
 
