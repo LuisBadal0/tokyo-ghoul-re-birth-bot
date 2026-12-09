@@ -28,6 +28,10 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   **Update wards** now stop at Start and say which setting to turn on. Before,
   they crashed on the first Incident list, because mouse clicks cannot scroll
   it, and a shutdown you had set turned the PC off.
+- A save cut short by a full disk or a power cut no longer loses the ward
+  queue's saved progress, the app's settings or the wards the bot updated.
+  Before, such a save left the file half-written, and a half-written list of
+  updated wards made every later ward update fail.
 
 ## [1.11.1] - 2026-12-08
 

@@ -1081,11 +1081,9 @@ class App(tk.Tk):
         data = {"order": [q["ward"] for q in self.run_queue],
                 "done": {str(q["ward"]): q["done"] for q in self.run_queue}}
         try:
-            paths.ensure_folder(paths.PROGRESS)
-            with open(paths.PROGRESS, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2)
+            paths.save_text(paths.PROGRESS, json.dumps(data, indent=2))
         except OSError:
-            pass
+            pass  # the last progress saved stays as it was
 
     def _clear_progress(self):
         try:
@@ -1181,9 +1179,7 @@ class App(tk.Tk):
             "wards": {str(n): {"runs": c.runs_value(), "diff": c.diff.get()} for n, c in self.cards.items()},
         }
         try:
-            paths.ensure_folder(paths.SETTINGS)
-            with open(paths.SETTINGS, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2)
+            paths.save_text(paths.SETTINGS, json.dumps(data, indent=2))
         except OSError:
             pass  # e.g. the exe sits in a folder you cannot write to: it still runs
 
