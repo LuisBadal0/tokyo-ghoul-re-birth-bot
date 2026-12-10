@@ -238,7 +238,7 @@ def _last_quest(args, wards, cleared):
     if args.runs and cleared >= args.runs:
         return True
     queue = getattr(wards, "queue", None) if args.mode == "ward" else None
-    return bool(queue) and cleared >= sum(q["runs"] for q in queue)
+    return bool(queue) and cleared >= wards.planned()
 
 
 def _time_limit(args):
