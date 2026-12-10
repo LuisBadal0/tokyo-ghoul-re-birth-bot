@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.11.2] - 2026-12-10
+
 ### Fixed
 
 - When the game swaps two wards that are both in your queue, the queue panel,
