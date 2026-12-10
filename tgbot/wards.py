@@ -352,7 +352,37 @@ def scroll_to_top(dev):
 # The list is at its end when this many scrolls in a row leave the same rows
 # on screen. One is not enough: a swipe adb drops for a moment (the emulator
 # busy) also leaves them, and then wards further down would be taken as gone.
+# The game's 2.0 list says it itself, with its scrollbar (list_at_end): then
+# unchanged rows below a thumb not at the bottom are drags the game let go by.
 LIST_END_AFTER = 2
+
+# The 2.0 list's scrollbar, right of the rows: a cyan thumb on a grey track
+# that runs from y 407 to 1437. The thumb's bottom is at 1434 at the list's
+# end, and at most 1368 anywhere else.
+SCROLLBAR_X = (1012, 1020)
+SCROLLBAR_TRACK = (350, 1500)
+THUMB_AT_END = 20  # the thumb's bottom is this close to the track's: the end
+
+
+def list_at_end(screen):
+    """True at the end of the Incident list, False when more rows are below,
+    None when the screen shows no scrollbar (before 2.0, or a short list)."""
+    x1, x2 = SCROLLBAR_X
+    y1, y2 = SCROLLBAR_TRACK
+    hsv = cv2.cvtColor(screen[y1:y2, x1:x2], cv2.COLOR_BGR2HSV)
+    h, s, v = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+    thumb = np.nonzero((((h > 80) & (h < 100) & (s > 150) & (v > 180)).mean(axis=1)) > 0.5)[0]
+    track = np.nonzero((((s < 40) & (v > 50) & (v < 110)).mean(axis=1)) > 0.5)[0]
+    if thumb.size < 50 or track.size < 50:
+        return None
+    return bool(max(track.max(), thumb.max()) - thumb.max() <= THUMB_AT_END)
+
+
+def list_ended(screen, still):
+    """Whether the list has been read to its end: the scrollbar says so, or,
+    without one, `still` scrolls in a row left the same rows."""
+    end = list_at_end(screen)
+    return still >= LIST_END_AFTER if end is None else end
 
 
 def find_ward(dev, ward, details_tpl, labels, max_steps=13):
@@ -361,11 +391,12 @@ def find_ward(dev, ward, details_tpl, labels, max_steps=13):
     scroll_to_top(dev)
     last, still = None, 0
     for _ in range(max_steps):
-        rows = visible_wards(dev.screenshot(), details_tpl, labels)
+        screen = dev.screenshot()
+        rows = visible_wards(screen, details_tpl, labels)
         if ward in rows:
             return rows[ward]
         still = still + 1 if set(rows) == last else 0
-        if still >= LIST_END_AFTER:
+        if list_ended(screen, still):
             return None  # reached the end of the list
         last = set(rows)
         dev.swipe(540, 1200, 540, 900, 1500)  # slow drag, about one row
@@ -460,6 +491,8 @@ COUNTER_MARGIN = 0.03
 # Ward screens in a row that read as another ward than the queued one before
 # the bot stops: the first can be a screen that was open when it started.
 MAX_WRONG_SCREENS = 3
+# A banner still loading is waited for this many screenshots (wait_for_banner).
+MAX_BANNER_WAITS = 10
 
 
 class Wards:
@@ -497,6 +530,7 @@ class Wards:
         for q in self.queue:  # what each queued ward is, to find it again if the game moves it
             q["name"] = self.names.get(q["ward"], "")
         self.scan = None      # the update of every ward, while it runs (tgbot/scan.py)
+        self.banner_waits = 0  # screenshots of this ward screen with its banner still loading
         self.scanned = False  # once a session
 
     def _title(self, ward):
@@ -721,7 +755,16 @@ class Wards:
             if on != self.target["ward"]:
                 return self._leave_other_ward(screen, on)
             self.wrong_screens = 0
-            if on not in self.checked:
+            check = on not in self.checked
+            if check and banner.loading(banner.crop(screen)):
+                self.banner_waits += 1
+                if self.banner_waits <= MAX_BANNER_WAITS:
+                    label = f"wait_for_ward_{on}_banner"
+                    return {"tap": False, "label": label, "name": label}
+                log(f"Ward #{on}'s banner did not load: playing it as queued; it is checked on its next visit.")
+                check = False
+            self.banner_waits = 0
+            if check:
                 changed, seen = self.ward_changed(screen, on)
                 if changed:
                     # Once a session, a changed ward with a name sends the bot

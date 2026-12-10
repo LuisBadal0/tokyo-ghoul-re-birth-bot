@@ -30,6 +30,16 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   screen. Before, it found no ward in the list, so the queue skipped every
   ward and **Update wards** removed them all from the app; and it could take
   a ward's screen for another's (#6 read as #5, #10 as #16).
+- **Update wards** and the ward queue wait while a ward's banner is still
+  loading. Before, a scan could save a ward as "Event Ward" from the game's
+  loading spinner, and a run could take the ward for one the game changed.
+  A banner that never loads leaves the ward as it is in a scan; a run plays
+  it as queued and checks it on its next visit.
+- **Update wards** no longer removes the last wards of the Incident list
+  when the game lets a couple of scrolls go by, and the ward queue no longer
+  skips them as "not in the list": on version 2.0 the bot knows the list's
+  end from its scrollbar. Before, a scan could remove a ward that was still
+  there (#15, at the bottom).
 
 ## [1.11.2] - 2026-12-10
 

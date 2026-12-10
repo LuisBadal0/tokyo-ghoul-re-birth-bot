@@ -15,7 +15,8 @@ For each row of the Incident list it taps Details, and on the ward's screen:
 When the game reshuffles its wards, each shows a banner another ward had:
 the scan follows them. An event's banner (no ward title) makes the ward that
 event's ("One Who Devours: Toka", from data/wards/events, or "Event Ward").
-It leaves a ward alone when its banner cannot be read, and when it cannot read
+It waits while a banner is still loading (the game shows a spinner first). It
+leaves a ward alone when its banner cannot be read or never loads, and when it cannot read
 the number (data/wards/digits holds every digit, so that means a header it
 does not recognise; it is never guessed). Such wards are named in the summary. Every change is made only
 when two screenshots in a row agree.
@@ -30,8 +31,8 @@ import time
 from . import banner
 from .common import Finished, log
 from .vision import best_match, looks, save_unknown
-from .wards import (BACK_BUTTON, LIST_END_AFTER, TwoReads, changed_to, cut_label, game_info, learn, list_rows,
-                    load_pictures, read_header, scroll_to_top)
+from .wards import (BACK_BUTTON, MAX_BANNER_WAITS, TwoReads, changed_to, cut_label, game_info, learn, list_ended,
+                    list_rows, load_pictures, read_header, scroll_to_top)
 
 DETAILS_X = 795  # the Details buttons' x in the Incident list
 MAX_SCROLLS = 16  # one more than before LIST_END_AFTER, so the scan still reaches as far down
@@ -48,6 +49,7 @@ class Scan:
         self.opened = None    # the row just tapped: {"ward": number or None, "label": its "#NN" or None}
         self.where = None     # where a known label sits in a row, to cut a new one the same way
         self.reads = TwoReads()
+        self.banner_waits = {}  # {ward: screenshots of its screen with the banner still loading}
         self.updated, self.added, self.left = [], [], []
         self.listed = set()   # every ward recognised in the list, opened or not
         self.removed = 0
@@ -82,7 +84,7 @@ class Scan:
                         return {"tap_at": (DETAILS_X, dy), "label": "scan_open_new_ward"}
             shown = [ward for _, ward, _ in rows]
             still = still + 1 if shown == last else 0
-            if still >= LIST_END_AFTER:
+            if list_ended(screen, still):
                 self._finish(reached_end=True)  # the end of the list
             last = shown
             dev.swipe(540, 1200, 540, 900, 1500)  # slow drag, about one row
@@ -128,6 +130,14 @@ class Scan:
             save_unknown(screen)
             return self._give_up(opened, "a ward whose number has a new digit")
         picture = banner.crop(screen)
+        if banner.loading(picture):  # the game shows a spinner until the banner arrives
+            waits = self.banner_waits[number] = self.banner_waits.get(number, 0) + 1
+            if waits <= MAX_BANNER_WAITS:
+                label = f"scan_wait_for_ward_{number}_banner"
+                return {"tap": False, "label": label, "name": label}
+            log(f"Ward #{number}'s banner did not load: left as it is.")
+            self.left.append(f"#{number} (banner did not load)")
+            return self._done(number)
         known = self.info.get(number)
         if known:
             name = known.get("name", "")
