@@ -304,8 +304,8 @@ the game to react; when there is nothing to tap it looks again after
 Known wards are #1, 2, 3, 4, 7, 9, 13, 14, 17, 18, 20, 22, 23 (plus #8, and
 the "One Who Devours" event wards #11 and #21, which are hidden in the app).
 Game updates can move wards to other numbers. The app lists the wards in
-`data/wards/wards.json`; a new ward also needs its pictures in
-`data/wards/labels`, `headers` and `banners`.
+`data/wards/wards.json`; a new ward also needs its banner in
+`data/wards/banners` (its number is read, see below).
 
 ### Adding or updating a ward
 
@@ -316,10 +316,13 @@ list, or in the warning bar) with BlueStacks open and the bot stopped: the bot
 scans every ward in the Incident list (**Scan wards** above) and adds new ward
 numbers too.
 
-The bot reads a ward number by comparing its digits with the "Ward #NN"
-headers it already has. They hold every digit from 0 to 9, so any ward number
-is read; a header it cannot read is left alone, its screen saved in
-`unknown/`. A ward an event took over (such as
+The bot reads a ward number, in the Incident list and in a ward's "Ward #NN"
+header, by comparing each character with the ones in `data/wards/digits`, cut
+from the game's version 2.0: "#" and every digit from 0 to 9, in the list's
+small and big numbers and the header's. So any ward number is read; a header
+it cannot read is left alone, its screen saved in `unknown/`. (Before 2.0 it
+compared the list's "#NN" with `labels` and the header's digits with
+`headers`; they are still used for screens drawn as before 2.0.) A ward an event took over (such as
 "One Who Devours") becomes that event's ward, banner and all, until a scan
 finds it is a normal ward again. To name a new event, add its banner to
 `data/wards/events` as `<Event name> - <subtitle>.png` (`-` stands for `:`).
@@ -417,7 +420,7 @@ data/                 packed into the exe
   rules.json            screens every mode shares
   modes/                story.json, ward.json
   templates/            button images: battle, popups, story, territory
-  wards/                wards.json (names), labels, headers, banners, titles
+  wards/                wards.json (names), digits, labels, headers, banners, titles
   icon.ico              window and exe icon
 packaging/            exe version info, update signing public key
 tests/                offline tests

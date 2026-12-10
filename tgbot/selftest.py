@@ -34,6 +34,8 @@ def checks():
     labels, headers = load_numbered(paths.WARD_LABELS), load_numbered(paths.WARD_HEADERS)
     if not info or not labels or not headers:
         raise RuntimeError("ward pictures or names are missing")
+    if set(wards.digits()) != set("#0123456789"):
+        raise RuntimeError("the digits the ward numbers are read with are missing")
     if not os.path.exists(paths.ICON):
         raise RuntimeError("the icon is missing")
     from . import release_notes

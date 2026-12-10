@@ -16,8 +16,7 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   repeating the Territory ward whose screen is open. Version 2.0 restyled the
   game's buttons (the red ones are pink now, the dark ones white) and its tab
   icons, so the bot no longer found Begin Battle, Auto, Next or the tabs and
-  stood still. The ward queue and **Update wards** still need an update for
-  the new Incident list.
+  stood still.
 - With too few souls, Strike and Raid now stop (or buy souls, when that is
   on) when the game goes straight to "Confirm Soul Recovery", as version 2.0
   does. Before, the bot pressed Rematch and No over and over.
@@ -26,6 +25,21 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 - On version 2.0, Strike opens the ward with the highest ATK bonus again when
   it is the first in the list. Before, the list's new place hid that row's
   bonus, and a lower bonus was played.
+- The ward queue and **Update wards** work on version 2.0: the bot reads each
+  ward's number in the new Incident list, small or big, and on the ward's
+  screen. Before, it found no ward in the list, so the queue skipped every
+  ward and **Update wards** removed them all from the app; and it could take
+  a ward's screen for another's (#6 read as #5, #10 as #16).
+- **Update wards** and the ward queue wait while a ward's banner is still
+  loading. Before, a scan could save a ward as "Event Ward" from the game's
+  loading spinner, and a run could take the ward for one the game changed.
+  A banner that never loads leaves the ward as it is in a scan; a run plays
+  it as queued and checks it on its next visit.
+- **Update wards** no longer removes the last wards of the Incident list
+  when the game lets a couple of scrolls go by, and the ward queue no longer
+  skips them as "not in the list": on version 2.0 the bot knows the list's
+  end from its scrollbar. Before, a scan could remove a ward that was still
+  there (#15, at the bottom).
 
 ## [1.11.2] - 2026-12-10
 

@@ -32,12 +32,22 @@ KINDS = ("kagune", "quinque", "growth", "gold", "common front")
 HUE_ENDS = ((12, "red"), (35, "yellow"), (85, "green"), (125, "blue"), (165, "purple"), (181, "red"))
 
 SAME_PICTURE = 0.9  # a banner scores about 1.0 against its own picture, at most 0.9 against another
+# The game opens a ward's screen before its banner arrives and shows a loading
+# spinner on black in its place for a moment. Dark (V under 40) is 99% of the
+# spinner, and at most 21% of any banner, the events' included.
+LOADING_DARK = 0.5
 TITLE_MATCH = 0.65  # the right title scores 0.84 or more, wrong ones and other banners under 0.55
 
 
 def crop(screen):
     x1, y1, x2, y2 = BOX
     return screen[y1:y2, x1:x2]
+
+
+def loading(banner):
+    """Whether the banner has not arrived yet (the game shows a spinner on black)."""
+    v = cv2.cvtColor(banner, cv2.COLOR_BGR2HSV)[:, :, 2]
+    return float((v < 40).mean()) > LOADING_DARK
 
 
 def colour(banner):
