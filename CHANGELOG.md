@@ -38,6 +38,9 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   text as commands.
 - Closing the window while the bot runs and answering **No** to "Stop it and
   close?" no longer cancels an update that is downloading.
+- An update download that fails because of the connection now says to check
+  your internet connection. Before, it said to check free disk space, or, when
+  the download stopped early, that the update did not match its signature.
 
 ## [1.11.1] - 2026-12-08
 

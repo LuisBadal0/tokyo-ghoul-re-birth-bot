@@ -158,26 +158,41 @@ def check(current, opener=open_url, public_key=PUBLIC_KEY):
     return release if is_newer(release, current) else None
 
 
+NOT_SIGNED = "The downloaded update does not match its signature. It was not installed."
+CUT_OFF = "The update could not be downloaded. Check your internet connection and try again."
+
+
 def download(release, target, progress=lambda done, total: None, cancelled=lambda: False, opener=open_url):
-    """Stream the exe to `target`, enforcing the signed size and SHA-256."""
+    """Stream the exe to `target`, enforcing the signed size and SHA-256.
+    A connection that fails or ends early is a network problem; a file that
+    cannot be written, a disk problem; other contents, an unsigned update."""
     partial = target.with_name(target.name + ".part")
     digest, done = hashlib.sha256(), 0
     try:
-        with opener(release["url"], timeout=60) as response, partial.open("wb") as handle:
+        try:
+            response = opener(release["url"], timeout=60)
+        except OSError:  # no connection, a refused address, an HTTP error
+            raise UpdateError(CUT_OFF) from None
+        with response, partial.open("wb") as handle:
             while True:
                 if cancelled():
                     raise UpdateError("The update was cancelled.")
-                chunk = response.read(256 * 1024)
+                try:
+                    chunk = response.read(256 * 1024)
+                except OSError:  # the connection dropped or timed out
+                    raise UpdateError(CUT_OFF) from None
                 if not chunk:
                     break
                 done += len(chunk)
                 if done > release["size"]:
-                    raise UpdateError("The downloaded update does not match its signature. It was not installed.")
+                    raise UpdateError(NOT_SIGNED)
                 digest.update(chunk)
                 handle.write(chunk)
                 progress(done, release["size"])
+        if done < release["size"]:  # the server closed the connection early
+            raise UpdateError(CUT_OFF)
         if done != release["size"] or digest.hexdigest() != release["sha256"]:
-            raise UpdateError("The downloaded update does not match its signature. It was not installed.")
+            raise UpdateError(NOT_SIGNED)
         os.replace(partial, target)
         return target
     except OSError:
