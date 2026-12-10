@@ -44,7 +44,7 @@ from .raid import Raid
 from .scan import Scan
 from .story import BOOKS, Story
 from .strike import Strike
-from .vision import check, find, load_templates, save_unknown
+from .vision import check, find_any, load_templates, looks, save_unknown
 from .wards import DIFFICULTY_X, Wards
 
 state = {"paused": False, "quit": False,
@@ -390,7 +390,7 @@ def _loop(args, cfg, dev, rules, templates, story, wards, strike, counts, scan=N
                             last_known, unknown_since = time.time(), None
                 # Next is on the right of the summary's first page and in the
                 # centre of the second: tap it where it is, or wait for it.
-                found = find(screen, templates.get("next_red"), default_thr)
+                found = find_any(screen, looks(templates, "next_red"), default_thr)
                 rule = dict(rule, tap_at=found[1:]) if found else dict(rule, tap=False)
             if action in actions:
                 try:

@@ -351,6 +351,14 @@ a saved screenshot instead of the emulator.
    { "name": "my_button", "template": "my_button", "cooldown": 2 }
    ```
 
+When a game update restyles a button the bot already knows, save the new look
+next to the old one as `<name>@<game version>`, for example
+`python -m tgbot.capture begin_battle@2 --folder battle`
+(`data/templates/battle/begin_battle@2.png`). Every rule that names
+`begin_battle` then matches either look (the one that fits best); no rule
+changes.
+A second new look of the same button takes a suffix: `close_popup@2-white`.
+
 Rule fields: `template` (image name), `region` `[x1, y1, x2, y2]` to search
 only part of the screen, `tap_at` `[x, y]` to tap somewhere other than the
 match, `tap: false` to only recognise a screen, `unless` / `requires` (other
