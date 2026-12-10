@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.11.3] - 2026-12-10
+
 ### Fixed
 
 - The bot plays the game's version 2.0 again: Story, Strike, Raid, and
