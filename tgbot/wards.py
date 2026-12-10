@@ -33,7 +33,7 @@ import numpy as np
 
 from . import banner, paths
 from .common import Finished, log
-from .vision import best_match, find, load_numbered, save_unknown
+from .vision import best_match, find, find_any, load_numbered, looks, save_unknown
 
 LIST_TOP, LIST_BOTTOM = 440, 1480  # visible part of the Incident list
 BACK_BUTTON = (60, 1840)
@@ -546,7 +546,7 @@ class Wards:
         return self.block is not None
 
     def _seen(self, screen, name, region, threshold=0.9):
-        return find(screen, self.templates.get(name), threshold, region) is not None
+        return find_any(screen, looks(self.templates, name), threshold, region) is not None
 
     def autorepeat_state(self, screen):
         """ "on", "off", or None when the team screen has no Auto-repeat button."""

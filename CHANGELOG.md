@@ -10,6 +10,23 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- The bot plays the game's version 2.0 again: Story, Strike, Raid, and
+  repeating the Territory ward whose screen is open. Version 2.0 restyled the
+  game's buttons (the red ones are pink now, the dark ones white) and its tab
+  icons, so the bot no longer found Begin Battle, Auto, Next or the tabs and
+  stood still. The ward queue and **Update wards** still need an update for
+  the new Incident list.
+- With too few souls, Strike and Raid now stop (or buy souls, when that is
+  on) when the game goes straight to "Confirm Soul Recovery", as version 2.0
+  does. Before, the bot pressed Rematch and No over and over.
+- On version 2.0, Strike no longer takes the ward's screen for one covered by
+  a popup. Before, it waited a minute and then stopped as stuck.
+- On version 2.0, Strike opens the ward with the highest ATK bonus again when
+  it is the first in the list. Before, the list's new place hid that row's
+  bonus, and a lower bonus was played.
+
 ## [1.11.2] - 2026-12-10
 
 ### Fixed

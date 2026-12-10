@@ -26,10 +26,11 @@ Close rules, so in every mode a soul offer is only accepted from here.
 import cv2
 
 from .common import Finished, log
-from .vision import find, save_unknown
+from .vision import find, find_any, looks, save_unknown
 
 # The Strike list: the yellow bonus line sits above the row's Details button.
-LIST_REGION = [440, 560, 1060, 1500]
+# Since version 2.0 the list sits higher: the first row's line is at y 530.
+LIST_REGION = [440, 490, 1060, 1500]
 DETAILS_X = 822
 DETAILS_BELOW_BONUS = 105  # from the centre of the bonus line to the Details button
 
@@ -43,10 +44,16 @@ SOUL_COUNT_REGION = [480, 1320, 640, 1400]  # "x5" next to the soul icon
 REMATCH = (546, 1640)
 # The soul panel: the red flame left of the soul count.
 SOULS_PANEL_REGION = [420, 1300, 620, 1420]
-# A popup over the ward's screen (or one still fading in) dims it: the soul
-# panel reads brightness about 90 normally and under 20 behind a popup.
+# A popup over the ward's screen (or one still fading in) dims it. Before
+# version 2.0 the soul panel read brightness about 90 normally and under 20
+# behind a popup. Version 2.0 draws the panel black (about 6), so a popup is
+# told by the pink Rematch button as well: about 215 normally, about 42
+# behind a popup (before 2.0 it read 66, and 13 behind a popup). Both dark
+# means a popup.
 PANEL_REGION = (1330, 1460, 140, 940)  # y1, y2, x1, x2
 DIMMED_BELOW = 60
+REMATCH_REGION = (1615, 1665, 400, 690)  # y1, y2, x1, x2
+REMATCH_DIMMED_BELOW = 120
 MAX_WAITS = 60  # screenshots (about a minute) before a popup counts as one the bot does not know
 
 # The soul offer: "Recover Souls?" (Close / Yes), then "Confirm Soul Recovery"
@@ -116,13 +123,17 @@ def costs_one_gem(screen, template, threshold=0.95):
 
 def dimmed(screen):
     """True when a popup covers the ward's screen."""
-    y1, y2, x1, x2 = PANEL_REGION
-    return cv2.cvtColor(screen[y1:y2, x1:x2], cv2.COLOR_BGR2HSV)[:, :, 2].mean() < DIMMED_BELOW
+    def brightness(region):
+        y1, y2, x1, x2 = region
+        return cv2.cvtColor(screen[y1:y2, x1:x2], cv2.COLOR_BGR2HSV)[:, :, 2].mean()
+    return brightness(PANEL_REGION) < DIMMED_BELOW and brightness(REMATCH_REGION) < REMATCH_DIMMED_BELOW
 
 
 def soul_panel(screen, template, threshold=0.9):
-    """True when the ward's screen shows the soul panel (red flame and count)."""
-    return find(screen, template, threshold, SOULS_PANEL_REGION) is not None
+    """True when the ward's screen shows the soul panel (red flame and count).
+    `template` is the flame's picture, or a list of its looks."""
+    pictures = template if isinstance(template, list) else [template]
+    return find_any(screen, pictures, threshold, SOULS_PANEL_REGION) is not None
 
 
 def has_five_souls(screen, template, threshold=0.95):
@@ -143,7 +154,7 @@ class Strike:
         self.templates = templates
         self.souls_tpl = templates.get("soul_count_5")
         self.cost_tpl = templates.get("soul_cost_1_gem")
-        self.panel_tpl = templates.get("strike_souls_panel")
+        self.panel_tpl = looks(templates, "strike_souls_panel")
         self.buy_souls = buy_souls
         self.max_refills = max_refills  # 0 = no limit
         self.refills = 0      # souls bought this session
@@ -234,8 +245,14 @@ class Strike:
         return {"tap_at": RECOVER_CLOSE, "label": "recover_souls_close"}
 
     def confirm_soul_recovery(self, screen):
-        """ "Confirm Soul Recovery": the tap that spends a Kaku Gem."""
+        """ "Confirm Soul Recovery": the tap that spends a Kaku Gem.
+
+        Since version 2.0 the bot's Rematch with too few souls opens this
+        popup straight away, without "Recover Souls?" first."""
+        rematched, self.rematched = self.rematched, False
         if not (self.buying and self._may_buy()):
+            if rematched:  # the bot's Rematch found too few souls
+                self.finish = self._out_of_souls()
             return {"tap_at": CONFIRM_NO, "label": "confirm_soul_recovery_no"}
         if not costs_one_gem(screen, self.cost_tpl):
             log("Recovering souls costs more than 1 Kaku Gem now: not buying. Stopping.")

@@ -25,6 +25,7 @@ import cv2
 
 from .common import Finished, log
 from .strike import CONFIRM_NO, CONFIRM_YES, RECOVER_CLOSE, RECOVER_YES, costs_one_gem
+from .vision import looks
 
 # The Raid list: the Details button of each target.
 LIST_REGION = [40, 440, 1040, 1480]
@@ -83,7 +84,7 @@ class Raid:
 
     def __init__(self, templates, buy_souls=False, max_refills=0, pick=random.choice, difficulty="C"):
         self.difficulty = difficulty.upper()
-        self.details_tpl = templates.get("raid_details")
+        self.details_tpls = looks(templates, "raid_details")  # every look of the button
         self.cost_tpl = templates.get("soul_cost_1_gem")
         self.buy_souls = buy_souls
         self.max_refills = max_refills  # 0 = no limit
@@ -104,6 +105,14 @@ class Raid:
                 else "with no limit"
             log(f"Out of souls, it buys 5 for 1 Kaku Gem, {limit}.")
 
+    def _details(self, screen):
+        """The targets' Details buttons, in whichever look the game draws them."""
+        for template in self.details_tpls:
+            buttons = all_details(screen, template)
+            if buttons:
+                return buttons
+        return []
+
     def _may_buy(self):
         return self.buy_souls and (not self.max_refills or self.refills < self.max_refills)
 
@@ -117,7 +126,7 @@ class Raid:
                 dev.swipe(x, y, x, y - distance, 600)
                 # its own name, so the rule's cooldown does not hold back opening a target
                 return {"tap": False, "label": f"scroll_raid_list ({distance} px)", "name": "scroll_raid_list"}
-        buttons = all_details(screen, self.details_tpl)
+        buttons = self._details(screen)
         if not buttons:
             log("The Raid list has no target to open (or the Territory Battle is over). Stopping.")
             raise Finished("no_raid")
@@ -162,7 +171,18 @@ class Raid:
         return {"tap_at": RECOVER_CLOSE, "label": "recover_souls_close"}
 
     def confirm_soul_recovery(self, screen):
-        """ "Confirm Soul Recovery": the tap that spends a Kaku Gem."""
+        """ "Confirm Soul Recovery": the tap that spends a Kaku Gem.
+
+        Since version 2.0 the bot's Commence Raid with too few souls opens
+        this popup straight away, without "Recover Souls?" first: that
+        counts as Yes on "Recover Souls?" when buying, else the bot stops."""
+        commenced, self.commenced = self.commenced, False
+        if commenced:
+            if not self._may_buy():
+                self.buying = False
+                self.finish = self._out_of_souls()
+                return {"tap_at": CONFIRM_NO, "label": "confirm_soul_recovery_no"}
+            self.buying = True
         buying, self.buying = self.buying, False
         if not (buying and self._may_buy()):
             return {"tap_at": CONFIRM_NO, "label": "confirm_soul_recovery_no"}
@@ -181,6 +201,6 @@ class Raid:
 
     def describe(self, screen, action):
         if action == "raid_list":
-            buttons = all_details(screen, self.details_tpl)
+            buttons = self._details(screen)
             return "No raid target in the list" if not buttons else f"Targets' Details on screen at {buttons}"
         return f"Difficulty {self.difficulty} selected: {selected(screen, self.difficulty)}"
