@@ -158,9 +158,7 @@ def update_info(ward, name, reward):
     done = "Updated" if known else "Added"
     info[key] = entry
     ordered = {k: info[k] for k in sorted(info, key=int)}
-    paths.ensure_folder(path)
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(json.dumps(ordered, indent=2, ensure_ascii=False))
+    paths.save_text(path, json.dumps(ordered, indent=2, ensure_ascii=False))
     return f"{done} #{ward} \"{entry['name']}\" in {_shown(path)}"
 
 
@@ -180,9 +178,7 @@ def forget(ward):
     else:
         info[str(ward)] = {"gone": True}
     ordered = {k: info[k] for k in sorted(info, key=int)}
-    paths.ensure_folder(path)
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(json.dumps(ordered, indent=2, ensure_ascii=False))
+    paths.save_text(path, json.dumps(ordered, indent=2, ensure_ascii=False))
 
 
 # ---------- putting it together ----------

@@ -20,8 +20,10 @@ name says, it goes back without pressing Confirm and updates every ward, as
 the app's "Update wards" does (tgbot/scan.py). Then it plays each queued ward
 by its name, wherever that ward is now: a queued "Ward #10 Blue Quinque Ward"
 the game moved to #12 is played as #12. A queued ward no ward is any more is
-skipped. The update runs once a session; a ward still changed after it is
-skipped as before.
+skipped. The update runs once a session. After it, a queued ward that still
+shows another ward's banner, or an event's, is skipped; one with a banner new
+to the bot that reads the same on two screenshots is saved under its new name
+and played.
 """
 import json
 import time
@@ -282,16 +284,23 @@ def scroll_to_top(dev):
     time.sleep(1.2)
 
 
-def find_ward(dev, ward, details_tpl, labels, max_steps=12):
+# The list is at its end when this many scrolls in a row leave the same rows
+# on screen. One is not enough: a swipe adb drops for a moment (the emulator
+# busy) also leaves them, and then wards further down would be taken as gone.
+LIST_END_AFTER = 2
+
+
+def find_ward(dev, ward, details_tpl, labels, max_steps=13):
     """On the Incident list, scroll until `ward` shows; return its Details
     button position, or None if it is not in the list."""
     scroll_to_top(dev)
-    last = None
+    last, still = None, 0
     for _ in range(max_steps):
         rows = visible_wards(dev.screenshot(), details_tpl, labels)
         if ward in rows:
             return rows[ward]
-        if last is not None and set(rows) == last:
+        still = still + 1 if set(rows) == last else 0
+        if still >= LIST_END_AFTER:
             return None  # reached the end of the list
         last = set(rows)
         dev.swipe(540, 1200, 540, 900, 1500)  # slow drag, about one row
@@ -383,6 +392,10 @@ COUNTER_REGION = (880, 1760, 1080, 1835)
 COUNTER_THRESHOLD = 0.95
 COUNTER_MARGIN = 0.03
 
+# Ward screens in a row that read as another ward than the queued one before
+# the bot stops: the first can be a screen that was open when it started.
+MAX_WRONG_SCREENS = 3
+
 
 class Wards:
     """Handles the "ward_screen" and "open_ward" actions of modes/ward.json,
@@ -406,6 +419,7 @@ class Wards:
         self.index = 0
         self.base = 0  # clears counted when the current ward started
         self.select_tries = 0
+        self.wrong_screens = 0  # ward screens in a row that were not the queued ward's
         self.skipped = []  # wards left out: no active incident
         self.names = {n: v.get("name", "") for n, v in load_info().items()}
         # What each ward should be (the same names; kept apart for the log).
@@ -437,6 +451,7 @@ class Wards:
         self.index += 1
         self.base = cleared
         self.select_tries = 0
+        self.wrong_screens = 0
         if self.index >= len(self.queue):
             if self.changed and cleared == 0:
                 log("None of the queued wards was played: the game's wards seem to have changed.")
@@ -490,6 +505,24 @@ class Wards:
                 q["gone"] = True
                 log(f"Ward #{old} is no longer the {name}, and no ward is the {name} now. "
                     "Skipping it.")
+
+    def _leave_other_ward(self, screen, on):
+        """A ward screen that is not the queued ward's: back to the list. When
+        the queued ward's own row keeps opening a screen that reads as another
+        ward (or none), its "Ward #NN" no longer looks like the saved one: stop,
+        rather than go between the list and that screen for ever (the taps
+        alternate, so the repeated-tap limit never sees it)."""
+        self.wrong_screens += 1
+        if self.wrong_screens >= MAX_WRONG_SCREENS:
+            ward = self.target["ward"]
+            seen = f"Ward #{on}" if on is not None else "no saved ward"
+            log(f"Opened Ward #{ward} {self.wrong_screens} times, but its screen reads as {seen}: "
+                "the game may show the ward's number differently now. Stopping.")
+            save_unknown(screen)
+            log("The screen is saved in unknown/.")
+            raise Finished("stuck")
+        label = f"leave_ward_{on}"
+        return {"tap_at": BACK_BUTTON, "label": label, "name": label}
 
     def _skip_changed(self, screen, cleared, seen):
         """The ward on screen is not what it should be: never press Confirm on it."""
@@ -621,8 +654,8 @@ class Wards:
                 return {"tap_at": BACK_BUTTON, "label": "leave_ward", "name": "leave_ward"}
             on = ward_on_screen(screen, self.headers)
             if on != self.target["ward"]:
-                label = f"leave_ward_{on}"
-                return {"tap_at": BACK_BUTTON, "label": label, "name": label}
+                return self._leave_other_ward(screen, on)
+            self.wrong_screens = 0
             if on not in self.checked:
                 changed, seen = self.ward_changed(screen, on)
                 if changed:

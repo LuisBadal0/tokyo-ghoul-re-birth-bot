@@ -197,6 +197,11 @@ def run(args):
         print(f"Templates not captured yet (rules skipped): {', '.join(missing)}")
 
     dev = Device(args.device, force_mouse=args.mouse)
+    if not args.test and not dev.adb_input and (args.mode == "scan" or (args.mode == "ward" and args.wards)):
+        # Mouse clicks cannot scroll: say so now, not with a crash on the first Incident list.
+        raise SystemExit("The ward queue and Update wards scroll the Incident list, which needs ADB taps. "
+                         "Turn on BlueStacks Settings > Advanced > Android Debug Bridge"
+                         + (" and leave out --mouse." if args.mouse else "."))
     story = Story(templates, default_thr, args.book, args.story_difficulty)
     wards = Wards(templates, args.wards, args.difficulty, getattr(args, "auto_repeat", False))
     strike = Strike(templates, args.buy_souls, args.max_refills)
