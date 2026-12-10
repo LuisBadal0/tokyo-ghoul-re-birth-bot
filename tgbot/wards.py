@@ -1,10 +1,14 @@
 """Territory wards: the ward queue, the ward screen and the Incident list.
 
 The Incident list (Territory > Incident) has one row per ward with an active
-incident, sorted by capture rate, so the order changes. Each row shows
-"Ward #NN" on the left and a Details button on the right; a row's ward is
-whichever label in data/wards/labels (or one the bot saved) matches it best,
-by its text, whether the row shows it white on grey or yellow on red. Every
+incident, sorted by capture rate, so the order changes. Each row shows its
+ward's number on the left and a Details button on the right. Since the
+game's version 2.0 the bot reads that number, and the "Ward #NN" on a ward's
+screen, glyph by glyph (tgbot/glyphs.py). Before 2.0 a row's ward was
+whichever label in data/wards/labels (or one the bot saved) matched it best,
+by its text, whether the row showed it white on grey or yellow on red; the
+labels are still used for a row drawn as before 2.0 (its Details button has
+the old look), and the headers when a ward screen's number cannot be read. Every
 label must stay there (even for wards hidden in the app) so look-alikes such
 as #3 and #8 are told apart.
 
@@ -31,11 +35,12 @@ import time
 import cv2
 import numpy as np
 
-from . import banner, paths
+from . import banner, glyphs, paths
 from .common import Finished, log
 from .vision import best_match, find, find_any, load_numbered, looks, save_unknown
 
-LIST_TOP, LIST_BOTTOM = 440, 1480  # visible part of the Incident list
+LIST_TOP, LIST_BOTTOM = 440, 1480  # where the Incident list's Details buttons are looked for
+VIEW_TOP = 355  # the list's top edge in 2.0: a row scrolled above it is hidden
 BACK_BUTTON = (60, 1840)
 
 # Ward screen: centres of the C / B / A difficulty icons. The selected one sits
@@ -129,9 +134,31 @@ def selected_difficulty(screen):
     return max(DIFFICULTY_X, key=lambda d: v[:, DIFFICULTY_X[d] - 68:DIFFICULTY_X[d] - 50].mean())
 
 
+_digits = None
+
+
+def digits():
+    """The saved glyphs of "#" and 0-9 (tgbot/glyphs.py), loaded once."""
+    global _digits
+    if _digits is None:
+        _digits = glyphs.load_library(paths.WARD_DIGITS)
+    return _digits
+
+
+HEADER_TEXT = (30, 305, 330, 380)  # where "Ward #NN" is read on a ward's screen in 2.0 (x1, y1, x2, y2)
+
+
+def header_number(screen):
+    """The number in a ward screen's "Ward #NN", as the game's 2.0 draws it, or None."""
+    x1, y1, x2, y2 = HEADER_TEXT
+    return glyphs.read_number(screen[y1:y2, x1:x2], digits())
+
+
 def ward_on_screen(screen, headers):
-    """Which ward's screen this is, from its "Ward #NN" header."""
-    return best_match(screen[310:375, 30:260], headers)
+    """Which ward's screen this is, from its "Ward #NN" header: read, or
+    else the saved header that matches it best (before 2.0)."""
+    number = header_number(screen)
+    return number if number is not None else best_match(screen[310:375, 30:260], headers)
 
 
 HEADER_BOX = (45, 320, 240, 365)  # where a saved "Ward #NN" header is cut from (x1, y1, x2, y2)
@@ -208,18 +235,36 @@ def read_number(header, headers):
     return int(digits) if digits[0] != "0" else None
 
 
+def read_header(screen, headers):
+    """The number in a ward screen's "Ward #NN": read as 2.0 draws it, or
+    else from the saved headers' digits (before 2.0); None when neither reads it."""
+    number = header_number(screen)
+    return number if number is not None else read_number(header_of(screen), headers)
+
+
 # ---------- the Incident list ----------
+
+def _details(screen, details_tpl):
+    """[(y centre, index of the look)] of the Details buttons inside the
+    list, top to bottom. `details_tpl` is the button's picture, or a list of
+    its looks, newest first (looks()); each button is the look it matches best."""
+    area = screen[LIST_TOP:LIST_BOTTOM]
+    found = []  # [(y centre, score, look)]
+    for i, tpl in enumerate(details_tpl if isinstance(details_tpl, list) else [details_tpl]):
+        r = cv2.matchTemplate(area, tpl, cv2.TM_CCOEFF_NORMED)
+        for y, x in sorted(zip(*np.where(r > 0.85))):
+            centre, score = LIST_TOP + int(y) + tpl.shape[0] // 2, float(r[y, x])
+            near = [f for f in found if abs(f[0] - centre) <= 40]
+            if not near:
+                found.append((centre, score, i))
+            elif score > near[0][1] and near[0][2] != i:  # another look fits this button better
+                found[found.index(near[0])] = (near[0][0], score, i)
+    return [(y, i) for y, _, i in sorted(found)]
+
 
 def details_rows(screen, details_tpl):
     """y centres of the Details buttons inside the list."""
-    area = screen[LIST_TOP:LIST_BOTTOM]
-    r = cv2.matchTemplate(area, details_tpl, cv2.TM_CCOEFF_NORMED)
-    ys = []
-    for y, x in sorted(zip(*np.where(r > 0.85))):
-        if all(abs(y - a) > 40 for a in ys):
-            ys.append(y)
-    th = details_tpl.shape[0]
-    return [LIST_TOP + int(y) + th // 2 for y in ys]
+    return [y for y, _ in _details(screen, details_tpl)]
 
 
 LABEL_W, LABEL_H = 115, 50  # a saved "#NN" label
@@ -252,12 +297,32 @@ def match_label(area, labels):
     return found, where
 
 
+# Where a 2.0 row's number is read, around its Details button at y `dy`:
+# the small "#NN" in the picture's corner sits about 130 above it, the big
+# one ("Ward" over "#NN") level with it.
+NUMBER_ABOVE, NUMBER_BELOW, NUMBER_X = 150, 10, (40, 215)
+
+
+def row_number(screen, dy):
+    """The ward number a 2.0 row shows, or None (not read, or hidden above
+    the list's edge: a glyph cut by the edge is left out)."""
+    x1, x2 = NUMBER_X
+    return glyphs.read_number(screen[max(VIEW_TOP, dy - NUMBER_ABOVE):dy + NUMBER_BELOW, x1:x2], digits())
+
+
 def list_rows(screen, details_tpl, labels):
     """The whole rows of the Incident list on screen, top to bottom:
-    [(y of its Details button, ward or None if no saved label matches,
-    (x, y) of the matching label inside the area read, or None)]."""
+    [(y of its Details button, ward or None, (x, y) of the matching label
+    inside the area read, or None)]. A row whose Details button has the
+    game's 2.0 look (any look of `details_tpl` but the last, the picture from
+    before 2.0) is read by its number; any other row is the ward whose saved
+    label matches it, or None."""
+    looks_given = len(details_tpl) if isinstance(details_tpl, list) else 1
     rows = []
-    for dy in details_rows(screen, details_tpl):
+    for dy, look in _details(screen, details_tpl):
+        if look < looks_given - 1:
+            rows.append((dy, row_number(screen, dy), None))
+            continue
         if dy - 80 < LIST_TOP or dy + 15 > LIST_BOTTOM:
             continue  # label cut off at the edge of the list
         ward, where = match_label(screen[dy - 80:dy + 10, 70:205], labels)
@@ -412,7 +477,7 @@ class Wards:
         self.block = None        # quests cleared when the Auto-repeat block in play began
         self.block_run = None    # the block's run last read in battle ("N/10")
         self.toggle_tries = 0    # taps on the button that did not change it
-        self.details_tpl = templates.get("incident_details")
+        self.details_tpl = looks(templates, "incident_details")
         self.labels, self.headers = load_pictures()
         self.queue = parse_queue(queue_items, difficulty)
         self.difficulty = difficulty

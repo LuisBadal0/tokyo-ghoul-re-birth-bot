@@ -31,6 +31,7 @@ WARDS = os.path.join(DATA, "wards")
 WARD_INFO = os.path.join(WARDS, "wards.json")     # ward names and rewards shipped with the app
 WARD_LABELS = os.path.join(WARDS, "labels")       # "#NN" in the Incident list
 WARD_HEADERS = os.path.join(WARDS, "headers")     # "Ward #NN" on a ward's screen
+WARD_DIGITS = os.path.join(WARDS, "digits")       # "#" and 0-9 as the game's 2.0 draws them (tgbot/glyphs.py)
 WARD_BANNERS = os.path.join(WARDS, "banners")     # banner pictures for the app
 WARD_TITLES = os.path.join(WARDS, "titles")       # "Kagune", "Quinque", ... cut from the banners
 WARD_EVENTS = os.path.join(WARDS, "events")       # event banners, named: "One Who Devours - Toka.png"

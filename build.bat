@@ -19,6 +19,7 @@ python -m PyInstaller --noconfirm --onefile --windowed --name TokyoGhoulBot ^
   --add-data "%~dp0data\wards\wards.json;data\wards" ^
   --add-data "%~dp0data\wards\labels;data\wards\labels" ^
   --add-data "%~dp0data\wards\headers;data\wards\headers" ^
+  --add-data "%~dp0data\wards\digits;data\wards\digits" ^
   --add-data "%~dp0data\wards\banners;data\wards\banners" ^
   --add-data "%~dp0data\wards\titles;data\wards\titles" ^
   --add-data "%~dp0data\wards\events;data\wards\events" ^

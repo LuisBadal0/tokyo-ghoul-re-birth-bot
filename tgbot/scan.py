@@ -4,18 +4,19 @@ or added.
 
 For each row of the Incident list it taps Details, and on the ward's screen:
 
-- reads the ward number from the "Ward #NN" header (wards.read_number);
+- reads the ward number from the "Ward #NN" header (wards.read_header);
 - reads the banner: its colour and title give the ward's name ("Blue Quinque
   Ward", banner.name_for). A known ward whose banner changed is updated; a
-  number the bot has never seen is added, with its header, banner and the
-  "#NN" label cut from the list row it came from;
+  number the bot has never seen is added, with its header and banner (and,
+  before the game's version 2.0, the "#NN" label cut from the list row it
+  came from; 2.0 rows are read by their number, so they need no label);
 - goes back to the list for the next row.
 
 When the game reshuffles its wards, each shows a banner another ward had:
 the scan follows them. An event's banner (no ward title) makes the ward that
 event's ("One Who Devours: Toka", from data/wards/events, or "Event Ward").
 It leaves a ward alone when its banner cannot be read, and when it cannot read
-the number (the saved headers hold every digit, so that means a header it
+the number (data/wards/digits holds every digit, so that means a header it
 does not recognise; it is never guessed). Such wards are named in the summary. Every change is made only
 when two screenshots in a row agree.
 
@@ -28,9 +29,9 @@ import time
 
 from . import banner
 from .common import Finished, log
-from .vision import best_match, save_unknown
-from .wards import (BACK_BUTTON, LIST_END_AFTER, TwoReads, changed_to, cut_label, game_info, header_of, learn,
-                    list_rows, load_pictures, read_number, scroll_to_top)
+from .vision import best_match, looks, save_unknown
+from .wards import (BACK_BUTTON, LIST_END_AFTER, TwoReads, changed_to, cut_label, game_info, learn, list_rows,
+                    load_pictures, read_header, scroll_to_top)
 
 DETAILS_X = 795  # the Details buttons' x in the Incident list
 MAX_SCROLLS = 16  # one more than before LIST_END_AFTER, so the scan still reaches as far down
@@ -40,7 +41,7 @@ class Scan:
     """Handles the "scan_list" and "scan_ward" actions of modes/scan.json."""
 
     def __init__(self, templates):
-        self.details_tpl = templates.get("incident_details")
+        self.details_tpl = looks(templates, "incident_details")
         self.titles = banner.load_titles()
         self.seen = set()     # ward numbers looked at
         self.given_up = {}    # {i: label} rows that could not be read, not to open again
@@ -120,8 +121,7 @@ class Scan:
         opened = self.opened
         if opened is None:  # open before the scan began, or a stray tap: back to the list
             return self._back()
-        header = header_of(screen)
-        number = read_number(header, self.headers)
+        number = read_header(screen, self.headers)
         if number is None:
             log("A ward's number could not be read: it has a digit no saved ward shows yet. "
                 "It is left as it is; its screen is saved in unknown/.")
@@ -149,7 +149,7 @@ class Scan:
                 learn_label(number, opened["label"])
             return self._done(number)
         now = changed_to(picture, number, self.titles, swaps=True)
-        if opened["label"] is None and number not in self.labels:
+        if opened["label"] is None and number not in self.labels and opened["ward"] != number:
             log(f"Ward #{number} is new, but its \"#{number}\" in the list could not be cut: not added.")
             return self._give_up(opened, f"#{number} (new, no label)", number)
         if now is None:
@@ -196,7 +196,7 @@ class Scan:
 
     def describe(self, screen, action):
         if action == "scan_ward":
-            return f"ward #{read_number(header_of(screen), self.headers)} (read from its header)"
+            return f"ward #{read_header(screen, self.headers)} (read from its header)"
         return f"rows in the list: {[ward for _, ward, _ in list_rows(screen, self.details_tpl, self.labels)]}"
 
 
