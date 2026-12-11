@@ -9,4 +9,4 @@ import os
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 # Also in packaging/version_info.txt and CHANGELOG.md; tests/test_version.py checks they match.
-__version__ = "1.11.4"
+__version__ = "1.11.5"
