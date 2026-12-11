@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.11.4] - 2026-12-11
+
 ### Fixed
 
 - Strike and the ward queue start again from the Territory map. The game now
