@@ -10,6 +10,16 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- Raid plays again with the game's new font. The bot recognises the Raid
+  list's title and its targets' Details buttons, the target's "Select
+  Difficulty" and the team screen's "Commence Raid", so it opens a target
+  instead of tapping Raid over and over on the Territory map.
+- A raid target's defeat report ("Raid Target Defeated") has its own rule, so
+  its grey Close is pressed: the bot no longer taps the dimmed results under
+  it until it stops.
+
 ## [1.11.5] - 2026-12-11
 
 ### Fixed
