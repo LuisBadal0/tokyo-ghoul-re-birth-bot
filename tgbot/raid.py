@@ -85,7 +85,7 @@ class Raid:
     def __init__(self, templates, buy_souls=False, max_refills=0, pick=random.choice, difficulty="C"):
         self.difficulty = difficulty.upper()
         self.details_tpls = looks(templates, "raid_details")  # every look of the button
-        self.cost_tpl = templates.get("soul_cost_1_gem")
+        self.cost_tpl = looks(templates, "soul_cost_1_gem")
         self.buy_souls = buy_souls
         self.max_refills = max_refills  # 0 = no limit
         self.refills = 0         # souls bought this session

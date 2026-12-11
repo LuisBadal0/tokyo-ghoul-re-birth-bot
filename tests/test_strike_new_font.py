@@ -1,0 +1,136 @@
+"""Strike plays through the game's new font.
+
+The game came to draw its text in a new typeface (bolder titles, condensed
+capitals on the results), and the bot stopped knowing the Strike list, the
+team screen's Commence Strike, the opponent title, the Yes to face the
+opponent, the battle's MENU, the results' RESULTS, NEXT and BACK, and the
+RC Cradle rewards. The new pictures are saved as "<name>@2-font.png" next to
+the old ones (tgbot/vision.py), so either font matches.
+
+The fixtures are strips of the real screens, placed where the game shows them
+(no player data). Offline: nothing is tapped.
+"""
+import os
+import unittest
+
+import cv2
+import numpy as np
+
+from tgbot import bot, paths, strike
+from tgbot.vision import load_templates
+
+FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures")
+TEMPLATES = load_templates()
+
+LIST_TOP = 200     # where the Strike list strip starts
+ROW_STEP = 233     # one row of the list to the next
+ROW3_LINE = 995    # centre of the third row's bonus line (x1.1)
+DETAILS_X = 822
+
+
+def screen(name, top):
+    shown = np.zeros((1920, 1080, 3), np.uint8)
+    part = cv2.imread(os.path.join(FIXTURES, f"font2_{name}.png"))
+    shown[top:top + part.shape[0], :part.shape[1]] = part
+    return shown
+
+
+# (fixture, where it starts, the Strike rule that should act on it)
+SCREENS = [
+    ("strike_list", LIST_TOP, "strike_list"),
+    ("commence_strike", 1580, "commence_strike"),
+    ("strike_opponent", 490, "strike_opponent_weak"),
+    ("yes", 1200, "skip_yes"),
+    ("battle", 1780, "in_battle"),
+    ("results_title", 0, "results_wait"),
+    ("results_next", 1790, "results_next"),
+    ("rc_cradle", 1440, "rc_cradle_rewards"),
+    ("results_back", 1790, "results_back"),
+]
+
+
+def list_with_unknown_bonus():
+    """The list with the third row's x1.1 line also on the first row, its
+    last digit wiped: a bonus whose number the bot has no picture of yet."""
+    shown = screen("strike_list", LIST_TOP)
+    row3 = ROW3_LINE - 25  # top of the third row's bonus band
+    row1 = row3 - 2 * ROW_STEP
+    shown[row1:row1 + 60] = shown[row3:row3 + 60].copy()
+    band = shown[row1 + 8:row1 + 42, 250:450].reshape(-1, 3)
+    shown[row1 + 8:row1 + 42, 970:990] = np.median(band, axis=0).astype(np.uint8)
+    return shown
+
+
+class NewFontScreenTests(unittest.TestCase):
+    def test_each_screen_is_acted_on_by_its_rule(self):
+        cfg = bot.load_rules(paths.RULES, "strike")
+        for name, top, want in SCREENS:
+            with self.subTest(screen=name):
+                found = bot.match_rule(screen(name, top), cfg["rules"], TEMPLATES, cfg["threshold"], {})
+                self.assertIsNotNone(found, f"{name}: no rule acts")
+                self.assertEqual(found[1], want)
+
+
+class NewFontBonusTests(unittest.TestCase):
+    def test_the_x11_ward_is_opened_from_the_list(self):
+        change = strike.Strike(TEMPLATES).strike_list(screen("strike_list", LIST_TOP))
+        self.assertIn("x1.1", change["label"])
+        x, y = change["tap_at"]
+        self.assertEqual(x, DETAILS_X)
+        self.assertAlmostEqual(y, ROW3_LINE + strike.DETAILS_BELOW_BONUS, delta=6)
+
+    def test_a_bonus_with_a_number_not_yet_seen_beats_x11(self):
+        change = strike.Strike(TEMPLATES).strike_list(list_with_unknown_bonus())
+        _, y = change["tap_at"]
+        self.assertAlmostEqual(y, ROW3_LINE - 2 * ROW_STEP + strike.DETAILS_BELOW_BONUS, delta=6)
+
+
+def soul_offer():
+    """"Confirm Soul Recovery" in the new font: its title, its price line and
+    its No / Yes buttons, where the game shows them over the ward's screen."""
+    shown = np.zeros((1920, 1080, 3), np.uint8)
+    for name, top in (("soul_offer_title", 680), ("soul_offer_cost", 795), ("soul_offer_buttons", 1165)):
+        part = cv2.imread(os.path.join(FIXTURES, f"font2_{name}.png"))
+        shown[top:top + part.shape[0], :part.shape[1]] = part
+    return shown
+
+
+class NewFontSoulOfferTests(unittest.TestCase):
+    """The soul offer spends a Kaku Gem on Yes. Only its own rule may answer
+    it, with the buy-souls setting, the refill limit and the price check:
+    never the shared Yes, whose new look matches its Yes button too."""
+
+    def test_the_offer_is_answered_by_its_own_rule(self):
+        for mode in ("strike", "raid", "ward", "story"):
+            with self.subTest(mode=mode):
+                cfg = bot.load_rules(paths.RULES, mode)
+                found = bot.match_rule(soul_offer(), cfg["rules"], TEMPLATES, cfg["threshold"], {})
+                self.assertIsNotNone(found)
+                self.assertEqual(found[1], "confirm_soul_recovery")
+
+    def test_the_shared_yes_never_answers_an_offer_it_cannot_name(self):
+        shown = soul_offer()
+        shown[680:750] = 0  # a title the bot has no picture of
+        for mode in ("strike", "raid", "ward", "story"):
+            with self.subTest(mode=mode):
+                cfg = bot.load_rules(paths.RULES, mode)
+                found = bot.match_rule(shown, cfg["rules"], TEMPLATES, cfg["threshold"], {})
+                self.assertNotEqual(found and found[1], "skip_yes")
+
+    def test_the_price_reads_as_one_gem(self):
+        self.assertTrue(strike.costs_one_gem(soul_offer(), strike.looks(TEMPLATES, "soul_cost_1_gem")))
+
+    def test_buying_off_answers_no(self):
+        s = strike.Strike(TEMPLATES, buy_souls=False)
+        s.rematched = True
+        self.assertEqual(s.confirm_soul_recovery(soul_offer())["tap_at"], strike.CONFIRM_NO)
+
+    def test_buying_on_answers_yes_once_the_price_is_read(self):
+        s = strike.Strike(TEMPLATES, buy_souls=True, max_refills=1)
+        s.buying = s.rematched = True
+        self.assertEqual(s.confirm_soul_recovery(soul_offer())["tap_at"], strike.CONFIRM_YES)
+        self.assertEqual(s.refills, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

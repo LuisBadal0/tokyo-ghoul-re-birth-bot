@@ -26,7 +26,7 @@ Close rules, so in every mode a soul offer is only accepted from here.
 import cv2
 
 from .common import Finished, log
-from .vision import find, find_any, looks, save_unknown
+from .vision import find, find_any, look, looks, save_unknown
 
 # The Strike list: the yellow bonus line sits above the row's Details button.
 # Since version 2.0 the list sits higher: the first row's line is at y 530.
@@ -68,22 +68,23 @@ COST_REGION = [300, 760, 780, 870]  # "It will cost 1 Kaku Gem"
 # x1.3 yet, so a bonus line whose last digit is none of these is taken as it.
 BONUSES = (("1.4", "strike_atk_1_4"), ("1.2", "strike_atk_1_2"), ("1.1", "strike_atk_1_1"))
 UNKNOWN_BONUS = "1.3"
-PREFIX_WIDTH = 130  # "...llies by 1." without the last digit, the same in every picture
+# The game has drawn the list in two fonts: each font's pictures are one look
+# of these templates, and "...llies by 1." without the last digit is as wide
+# in every picture of a font. The new font ("@2-font") has only x1.1 so far:
+# its x1.2 and x1.4 lines read as UNKNOWN_BONUS, above x1.1, until their
+# pictures are added.
+FONTS = (("", 130), ("2-font", 136))  # (look tag, prefix width)
 LINE_THRESHOLD = 0.9  # finding a bonus line by its start
 ROW_GAP = 150         # bonus lines are a row (233 px) apart
 
 
-def bonus_lines(screen, templates):
-    """[(multiplier, centre y)] of every bonus line in the list. A line is
-    found by its start, then read by the picture that matches it (the x1.2
-    line scores about 0.88 against the x1.4 picture, so that bar is high)."""
-    pictures = [(m, templates.get(name)) for m, name in BONUSES if templates.get(name) is not None]
-    if not pictures:
-        return []
+def _font_lines(area, pictures, prefix_width):
+    """[(multiplier, top y in `area`, height)] of the bonus lines in one font.
+    A line is found by its start, then read by the picture that matches it
+    (the x1.2 line scores about 0.88 against the x1.4 picture, so that bar is
+    high)."""
     h, w = pictures[0][1].shape[:2]
-    x1, y1, x2, y2 = LIST_REGION
-    area = screen[y1:y2, x1:x2]
-    scores = cv2.matchTemplate(area, pictures[0][1][:, :PREFIX_WIDTH], cv2.TM_CCOEFF_NORMED)
+    scores = cv2.matchTemplate(area, pictures[0][1][:, :prefix_width], cv2.TM_CCOEFF_NORMED)
     lines = []
     while True:
         _, best, _, (x, y) = cv2.minMaxLoc(scores)
@@ -97,7 +98,27 @@ def bonus_lines(screen, templates):
                 if cv2.matchTemplate(line, picture, cv2.TM_CCOEFF_NORMED).max() >= 0.95:
                     read = multiplier
                     break
-        lines.append((read, y1 + y + h // 2))
+        lines.append((read, y, h))
+
+
+def bonus_lines(screen, templates):
+    """[(multiplier, centre y)] of every bonus line in the list, in either font."""
+    x1, y1, x2, y2 = LIST_REGION
+    area = screen[y1:y2, x1:x2]
+    lines = []
+    for tag, prefix_width in FONTS:
+        pictures = [(m, look(templates, name, tag)) for m, name in BONUSES]
+        pictures = [(m, p) for m, p in pictures if p is not None]
+        if not pictures:
+            continue
+        for read, y, h in _font_lines(area, pictures, prefix_width):
+            centre = y1 + y + h // 2
+            same_row = [i for i, (_, c) in enumerate(lines) if abs(c - centre) < ROW_GAP]
+            if not same_row:
+                lines.append((read, centre))
+            elif lines[same_row[0]][0] == UNKNOWN_BONUS and read != UNKNOWN_BONUS:
+                lines[same_row[0]] = (read, centre)  # the font that could read it
+    return lines
 
 
 def bonus_row(screen, templates):
@@ -117,8 +138,10 @@ def lit_flames(screen):
 
 
 def costs_one_gem(screen, template, threshold=0.95):
-    """True when the recovery price reads exactly "1 Kaku Gem"."""
-    return find(screen, template, threshold, COST_REGION) is not None
+    """True when the recovery price reads exactly "1 Kaku Gem". `template`
+    is the price's picture, or a list of its looks (one per font)."""
+    pictures = template if isinstance(template, list) else [template]
+    return find_any(screen, pictures, threshold, COST_REGION) is not None
 
 
 def dimmed(screen):
@@ -153,7 +176,7 @@ class Strike:
     def __init__(self, templates, buy_souls=False, max_refills=0):
         self.templates = templates
         self.souls_tpl = templates.get("soul_count_5")
-        self.cost_tpl = templates.get("soul_cost_1_gem")
+        self.cost_tpl = looks(templates, "soul_cost_1_gem")
         self.panel_tpl = looks(templates, "strike_souls_panel")
         self.buy_souls = buy_souls
         self.max_refills = max_refills  # 0 = no limit

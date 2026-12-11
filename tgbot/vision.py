@@ -16,12 +16,15 @@ class Templates(dict):
     for a second new look), and a rule that names "begin_battle" matches
     either: the one that matches best (the newest is searched first). The
     plain "<name>.png" stays the template's image, so code that reads one
-    image keeps working.
+    image keeps working. `tagged` keeps each look by its tag ({name: {"":
+    plain, "2-font": ...}}), for code that reads pictures of one look
+    together, such as the Strike bonus lines of one font.
     """
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.looks = {}
+        self.tagged = {}
 
 
 def _look_order(tag):
@@ -53,7 +56,15 @@ def load_templates(folder=paths.TEMPLATES):
         order = sorted(pictures, key=_look_order)
         templates[name] = pictures.get("", pictures[order[0]])
         templates.looks[name] = [pictures[tag] for tag in order]
+        templates.tagged[name] = pictures
     return templates
+
+
+def look(templates, name, tag):
+    """The look `tag` of the template `name` ("" for the plain picture), or None."""
+    if tag == "":
+        return templates.get(name)
+    return getattr(templates, "tagged", {}).get(name, {}).get(tag)
 
 
 def looks(templates, name):
