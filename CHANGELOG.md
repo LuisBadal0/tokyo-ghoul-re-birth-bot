@@ -10,6 +10,12 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- Strike and the ward queue start again from the Territory map. The game now
+  draws the Strike and Incident buttons' labels a little larger, so the bot
+  sat on the map without tapping either.
+
 ## [1.11.3] - 2026-12-10
 
 ### Fixed
