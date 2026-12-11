@@ -3,9 +3,12 @@
 The game came to draw its text in a new typeface (bolder titles, condensed
 capitals on the results), and the bot stopped knowing the Strike list, the
 team screen's Commence Strike, the opponent title, the Yes to face the
-opponent, the battle's MENU, the results' RESULTS, NEXT and BACK, and the
-RC Cradle rewards. The new pictures are saved as "<name>@2-font.png" next to
-the old ones (tgbot/vision.py), so either font matches.
+opponent, the battle's MENU, the results' RESULTS, NEXT and BACK, and
+the RC Cradle rewards. The battle's AUTO button is also in the new font,
+so the grey label of its off state is saved too: with it, the bot taps
+Auto back on when a battle starts with it off. The new pictures are
+saved as "<name>@2-font.png" next to the old ones (tgbot/vision.py), so
+either font matches.
 
 The fixtures are strips of the real screens, placed where the game shows them
 (no player data). Offline: nothing is tapped.
@@ -93,6 +96,26 @@ def soul_offer():
         part = cv2.imread(os.path.join(FIXTURES, f"font2_{name}.png"))
         shown[top:top + part.shape[0], :part.shape[1]] = part
     return shown
+
+
+class NewFontAutoOffTests(unittest.TestCase):
+    """The battle bar's AUTO button is also in the new font. When Auto is
+    off, its grey label is the bot's cue to tap the button back on."""
+
+    def test_auto_off_in_battle_is_turned_back_on(self):
+        cfg = bot.load_rules(paths.RULES, "strike")
+        found = bot.match_rule(screen("battle_auto_off", 1780), cfg["rules"], TEMPLATES, cfg["threshold"], {})
+        self.assertIsNotNone(found)
+        self.assertEqual(found[1], "auto_battle_on")
+        x, y = found[2][1], found[2][2]
+        self.assertLess(x, 260)       # the AUTO button's corner
+        self.assertGreater(y, 1800)
+
+    def test_auto_on_is_left_alone(self):
+        cfg = bot.load_rules(paths.RULES, "strike")
+        found = bot.match_rule(screen("battle_auto_on", 1780), cfg["rules"], TEMPLATES, cfg["threshold"], {})
+        self.assertIsNotNone(found)
+        self.assertEqual(found[1], "in_battle")
 
 
 class NewFontSoulOfferTests(unittest.TestCase):

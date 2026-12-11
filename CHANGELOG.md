@@ -14,9 +14,10 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 - Strike plays again with the game's new font. The bot again finds the Strike
   list and the ward with the highest ATK bonus, Commence Strike, the Weak
-  opponent and its Yes, the battle, the results (Next, RC Cradle rewards,
-  Back) and the soul offer. A bonus the bot has no picture of yet in the new
-  font (x1.2 to x1.4) counts as higher than x1.1.
+  opponent and its Yes, the battle (and turns Auto back on when it is off),
+  the results (Next, RC Cradle rewards, Back) and the soul offer. A bonus the
+  bot has no picture of yet in the new font (x1.2 to x1.4) counts as higher
+  than x1.1.
 - The bot never answers an offer that spends a Kaku Gem with the general Yes:
   only the soul offer's own step, with your buy-souls setting, refill limit
   and price check, may say Yes to it.
