@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.11.5] - 2026-12-11
+
 ### Fixed
 
 - Strike plays again with the game's new font. The bot again finds the Strike
