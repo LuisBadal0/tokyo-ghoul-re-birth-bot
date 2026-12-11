@@ -99,17 +99,22 @@ def soul_offer():
 
 
 class NewFontAutoOffTests(unittest.TestCase):
-    """The battle bar's AUTO button is also in the new font. When Auto is
-    off, its grey label is the bot's cue to tap the button back on."""
+    """The battle bar's AUTO button is also in the new font, on a plate the
+    battle field shows through. The bot's cue is a crop of the grey off
+    label that stays stable across battles (a whole-button crop matches
+    another battle at only ~0.95, under the rule's 0.97 bar)."""
 
     def test_auto_off_in_battle_is_turned_back_on(self):
         cfg = bot.load_rules(paths.RULES, "strike")
-        found = bot.match_rule(screen("battle_auto_off", 1780), cfg["rules"], TEMPLATES, cfg["threshold"], {})
-        self.assertIsNotNone(found)
-        self.assertEqual(found[1], "auto_battle_on")
-        x, y = found[2][1], found[2][2]
-        self.assertLess(x, 260)       # the AUTO button's corner
-        self.assertGreater(y, 1800)
+        for fixture in ("battle_auto_off", "battle_auto_off2"):
+            with self.subTest(fixture=fixture):
+                found = bot.match_rule(screen(fixture, 1780), cfg["rules"], TEMPLATES, cfg["threshold"], {})
+                self.assertIsNotNone(found)
+                self.assertEqual(found[1], "auto_battle_on")
+                x, y = found[2][1], found[2][2]
+                self.assertLess(x, 220)      # the AUTO button's corner
+                self.assertGreater(y, 1800)
+                self.assertLess(y, 1910)
 
     def test_auto_on_is_left_alone(self):
         cfg = bot.load_rules(paths.RULES, "strike")
