@@ -36,8 +36,11 @@
   (parsing, encoding, money, migrations), add property tests.
 - Never skip a failing or flaky test, add sleeps, or retry until it passes. If
   you cannot find the cause, say so.
-- A change never edits its own checks: do not change tests, CI, hooks or
-  `REVIEW.md` to make it pass. Changes to them get their own PR.
+- A change never loosens its own checks: don't weaken, skip or delete tests,
+  or change CI, hooks or `REVIEW.md`, to make it pass. Changes to CI, hooks and
+  `REVIEW.md` get their own PR. New tests for the change belong in the same PR,
+  and so do updates to tests for behaviour it changes on purpose; **Checks**
+  says why each existing test changed.
 - After three failed rounds of fixing the same problem, stop and ask the owner.
 - Reviews follow `REVIEW.md`.
 - Hooks in `.claude/settings.json` (Claude Code) and `.codex/hooks.json`
