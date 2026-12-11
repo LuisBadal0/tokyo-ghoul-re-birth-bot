@@ -103,3 +103,10 @@ project's key, so a release is never published unsigned.
 Credentials, tokens, keys (the update signing key above all), `.env` files,
 account or device data, game screenshots, logs with personal data, and build
 output (`TokyoGhoulBot.exe`). Release files belong on GitHub Releases.
+
+Keep real credentials outside the project folder. `.claude/settings.json`
+denies Claude Code the obvious ways of reading secret files (its file tools and
+commands like `cat`), but a script or a search can still open them, and Codex
+has no such rules. On macOS, Linux and WSL2, Claude Code's sandbox can enforce
+this for every command (`sandbox.filesystem.denyRead`); on native Windows it
+doesn't run.
