@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.11.6] - 2026-12-11
+
 ### Fixed
 
 - Raid plays again with the game's new font. The bot recognises the Raid
