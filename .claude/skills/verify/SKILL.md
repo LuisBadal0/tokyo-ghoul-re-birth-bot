@@ -74,5 +74,8 @@ break.
 
 - Never skip a failing or flaky test, add sleeps, or retry until it passes.
   Find the cause; if you cannot, say so and leave the test failing.
-- Do not change tests, CI or `REVIEW.md` to make a change pass.
+- Do not weaken, skip or delete tests, or change CI, hooks or `REVIEW.md`, to
+  make a change pass. New tests for the change, and updates to tests for
+  behaviour it changes on purpose, go in the same PR; say in **Checks** why each
+  existing test changed.
 - After three failed rounds of fixing, stop and ask the owner.

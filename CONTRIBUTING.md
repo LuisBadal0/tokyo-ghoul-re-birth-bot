@@ -52,8 +52,9 @@ first time, and again after they change (`/hooks`). On Windows both run the
 scripts with Git Bash, which must be installed. Agents sometimes write files
 with shell commands, which aren't formatted on edit, so the fast checks should
 include the formatter's check. `bash .claude/hooks/test-hooks.sh` tests the
-scripts. Reviews follow [REVIEW.md](REVIEW.md); change it, tests, CI or hooks
-in their own pull request.
+scripts. Reviews follow [REVIEW.md](REVIEW.md); change it, CI or hooks in
+their own pull request. Tests for a change go in the same pull request as the
+change.
 
 Screenshots of the game (for example from `unknown/`) can show your player
 name or account: crop or blur them before putting them in a pull request.
