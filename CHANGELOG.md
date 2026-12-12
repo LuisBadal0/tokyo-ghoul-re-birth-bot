@@ -10,6 +10,14 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- The bot turns Auto back on in every arena. It knew the new button by a
+  corner that has a little of the arena's floor in it, so in another arena a
+  battle that started with Auto off could stay off.
+- Strike reads an x1.4 ATK bonus in the game's new font, so it is chosen over
+  any other bonus. Only x1.2 and x1.3 still count the same there.
+
 ## [1.11.6] - 2026-12-11
 
 ### Fixed

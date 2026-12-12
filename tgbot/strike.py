@@ -70,9 +70,9 @@ BONUSES = (("1.4", "strike_atk_1_4"), ("1.2", "strike_atk_1_2"), ("1.1", "strike
 UNKNOWN_BONUS = "1.3"
 # The game has drawn the list in two fonts: each font's pictures are one look
 # of these templates, and "...llies by 1." without the last digit is as wide
-# in every picture of a font. The new font ("@2-font") has only x1.1 so far:
-# its x1.2 and x1.4 lines read as UNKNOWN_BONUS, above x1.1, until their
-# pictures are added.
+# in every picture of a font. The new font ("@2-font") has no x1.2 picture
+# yet: that line reads as UNKNOWN_BONUS, between x1.1 and x1.4, until its
+# picture is added.
 FONTS = (("", 130), ("2-font", 136))  # (look tag, prefix width)
 LINE_THRESHOLD = 0.9  # finding a bonus line by its start
 ROW_GAP = 150         # bonus lines are a row (233 px) apart
