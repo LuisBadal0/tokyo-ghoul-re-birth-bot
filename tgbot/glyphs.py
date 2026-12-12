@@ -13,6 +13,10 @@ and compared with the saved glyphs in data/wards/digits ("3-small.png",
 clearly better than any other character. A number is the digits that end a
 line after its "#" (the header's line is "Ward #NN"); a line with no "#",
 such as the list's "Ward" or the incident's picture, is left out.
+
+The Auto-repeat counter in battle ("3/10 ON") is read the same way, with its
+own glyphs in data/wards/digits/counter: the game draws it in two styles, dark
+text on a bright button or small pale text on a dull one (`read_counter`).
 """
 import os
 
@@ -30,7 +34,13 @@ CELL_W, CELL_H = 40, 32  # a glyph is compared at this size
 SAME_GLYPH = 0.85
 MARGIN = 0.05
 SLACK = 2
+# The counter's narrow digits look more alike: in either style the right one
+# scored 0.97 or more and 0.04 or more ahead of any other (a "6" against "8").
+COUNTER_GLYPH = 0.95
+COUNTER_MARGIN = 0.02
 HASH = "#"
+SLASH = "/"
+NAMES = {"hash": HASH, "slash": SLASH}  # characters a file name cannot have
 
 
 def text_mask(area):
@@ -50,10 +60,11 @@ def normalise(glyph):
     return cv2.GaussianBlur(cell, (5, 5), 0)
 
 
-def glyphs(area):
+def glyphs(area, mask=None):
     """[(x, y, w, h, glyph mask)] for every blob in `area` sized like text,
-    leaving out blobs that touch the area's edge (cut off, or part of a frame)."""
-    mask = text_mask(area)
+    leaving out blobs that touch the area's edge (cut off, or part of a frame).
+    `mask` is the area's text as 255, when text_mask does not fit it."""
+    mask = text_mask(area) if mask is None else mask
     count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
     H, W = mask.shape
     found = []
@@ -87,7 +98,7 @@ def lines(blobs):
 
 def load_library(folder):
     """{character: [normalised glyphs]} from `folder`'s "<char>-<what>.png"
-    files, where "hash" stands for "#"."""
+    files, where "hash" stands for "#" and "slash" for "/"."""
     library = {}
     if not os.path.isdir(folder):
         return library
@@ -95,14 +106,14 @@ def load_library(folder):
         if not f.endswith(".png"):
             continue
         char = f[:-4].split("-")[0]
-        char = HASH if char == "hash" else char
+        char = NAMES.get(char, char)
         image = cv2.imread(os.path.join(folder, f), cv2.IMREAD_GRAYSCALE)
-        if image is not None and (char == HASH or char.isdigit()):
+        if image is not None and (char in NAMES.values() or char.isdigit()):
             library.setdefault(char, []).append(normalise(image))
     return library
 
 
-def classify(glyph, library):
+def classify(glyph, library, same=SAME_GLYPH, margin=MARGIN):
     """The character `glyph` is, or None when no saved one is clearly it."""
     cell = cv2.copyMakeBorder(normalise(glyph), SLACK, SLACK, SLACK, SLACK, cv2.BORDER_CONSTANT, value=0)
     scores = sorted(((max(float(cv2.matchTemplate(cell, s, cv2.TM_CCOEFF_NORMED).max()) for s in samples), c)
@@ -111,7 +122,7 @@ def classify(glyph, library):
         return None
     best, char = scores[0]
     second = scores[1][0] if len(scores) > 1 else -1.0
-    return char if best >= SAME_GLYPH and best - second >= MARGIN else None
+    return char if best >= same and best - second >= margin else None
 
 
 def read_number(area, library):
@@ -124,4 +135,23 @@ def read_number(area, library):
         digits = chars[len(chars) - chars[::-1].index(HASH):]  # what follows the last "#"
         if 1 <= len(digits) <= 3 and all(c is not None and c.isdigit() for c in digits) and digits[0] != "0":
             return int("".join(digits))
+    return None
+
+
+def counter_mask(area):
+    """The Auto-repeat button's text as 255, in either of its styles: split
+    by brightness, the text is what covers less of the button."""
+    _, mask = cv2.threshold(area[:, :, 1], 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    return 255 - mask if np.count_nonzero(mask) > mask.size / 2 else mask
+
+
+def read_counter(area, library, total):
+    """N of the "N/`total` ON" in `area`, or None when it does not read as that."""
+    after = str(total)
+    for line in lines(glyphs(area, counter_mask(area))):
+        text = "".join(classify(blob[4], library, COUNTER_GLYPH, COUNTER_MARGIN) or "?"
+                       for blob in line)
+        number, slash, rest = text.partition(SLASH)
+        if slash and number.isdigit() and rest.startswith(after) and 1 <= int(number) <= total:
+            return int(number)
     return None

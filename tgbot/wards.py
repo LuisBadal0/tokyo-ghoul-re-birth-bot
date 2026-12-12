@@ -135,6 +135,7 @@ def selected_difficulty(screen):
 
 
 _digits = None
+_counter_digits = None
 
 
 def digits():
@@ -143,6 +144,14 @@ def digits():
     if _digits is None:
         _digits = glyphs.load_library(paths.WARD_DIGITS)
     return _digits
+
+
+def counter_digits():
+    """The saved glyphs of the Auto-repeat counter ("/" and 0-9), loaded once."""
+    global _counter_digits
+    if _counter_digits is None:
+        _counter_digits = glyphs.load_library(paths.COUNTER_DIGITS)
+    return _counter_digits
 
 
 HEADER_TEXT = (30, 305, 330, 380)  # where "Ward #NN" is read on a ward's screen in 2.0 (x1, y1, x2, y2)
@@ -487,6 +496,9 @@ AUTOREPEAT_TOAST_REGION = (300, 100, 780, 260)
 COUNTER_REGION = (880, 1760, 1080, 1835)
 COUNTER_THRESHOLD = 0.95
 COUNTER_MARGIN = 0.03
+# With the game's new font the counter is yellow, in two styles, and is read
+# character by character (glyphs.read_counter), inside the button's frame.
+COUNTER_TEXT = (905, 1771, 1070, 1822)
 
 # Ward screens in a row that read as another ward than the queued one before
 # the bot stops: the first can be a screen that was open when it started.
@@ -695,14 +707,14 @@ class Wards:
             hit = find(screen, self.templates.get(f"autorepeat_count_{n}"), 0.0, COUNTER_REGION)
             if hit is not None:
                 scores.append((hit[0], n))
-        if not scores:
-            return None
         scores.sort(reverse=True)
-        best, n = scores[0]
-        runner_up = scores[1][0] if len(scores) > 1 else 0.0
-        if best < COUNTER_THRESHOLD or best - runner_up < COUNTER_MARGIN:
-            return None
-        return n
+        if scores:
+            best, n = scores[0]
+            runner_up = scores[1][0] if len(scores) > 1 else 0.0
+            if best >= COUNTER_THRESHOLD and best - runner_up >= COUNTER_MARGIN:
+                return n
+        x1, y1, x2, y2 = COUNTER_TEXT
+        return glyphs.read_counter(screen[y1:y2, x1:x2], counter_digits(), AUTOREPEAT_RUNS)
 
     def autorepeat_battle(self, screen, cleared):
         """A battle during a block: the runs before the one on the counter

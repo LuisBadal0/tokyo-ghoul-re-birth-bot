@@ -41,7 +41,7 @@ import sys
 import cv2
 
 from . import banner, paths, wards
-from .vision import find, load_numbered, load_templates
+from .vision import find_any, load_numbered, load_templates, looks
 
 HEADER_BOX = wards.HEADER_BOX      # "Ward #NN" on the ward screen (x1, y1, x2, y2)
 SCREEN_THRESHOLD = 0.85           # the bot's default for recognising a screen
@@ -54,9 +54,9 @@ class CaptureError(Exception):
 
 def which_screen(screen, templates):
     """"ward", "incident" or None."""
-    if find(screen, templates.get("ward_difficulty"), SCREEN_THRESHOLD):
+    if find_any(screen, looks(templates, "ward_difficulty"), SCREEN_THRESHOLD):
         return "ward"
-    if find(screen, templates.get("incident_title"), SCREEN_THRESHOLD):
+    if find_any(screen, looks(templates, "incident_title"), SCREEN_THRESHOLD):
         return "incident"
     return None
 
@@ -67,8 +67,12 @@ def ward_pictures(screen, ward, force=False):
     """(header, banner) cut from `ward`'s screen. Refuses another ward's
     screen, and a banner that is another ward's (an event), unless forced."""
     header = wards.header_of(screen)
+    on = wards.header_number(screen)  # None before 2.0: then the saved headers tell
+    if on is not None and on != ward:
+        raise CaptureError(f"This is ward #{on}'s screen, not #{ward}'s.")
+    saved_headers = {} if on is not None else wards.load_pictures()[1]
     scores = {n: float(cv2.matchTemplate(header, saved, cv2.TM_CCOEFF_NORMED).max())
-              for n, saved in wards.load_pictures()[1].items()}
+              for n, saved in saved_headers.items()}
     best = max(scores, key=scores.get, default=None)
     # Headers differ only in their digits ("Ward #20", "Ward #23"), so another
     # ward's header can score high: what counts is which saved one fits best.
