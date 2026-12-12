@@ -17,6 +17,14 @@ that version and date, and starts a new, empty **Unreleased** section above it.
   battle that started with Auto off could stay off.
 - Strike reads an x1.4 ATK bonus in the game's new font, so it is chosen over
   any other bonus. Only x1.2 and x1.3 still count the same there.
+- The ward queue and "Update wards" play again with the game's new font. The
+  bot recognises the Incident list, each ward's number, the ward's screen and
+  the team screen again; it went between the map and the list without end.
+- Auto-repeat counts every run again. The bot reads the game's new yellow
+  "3/10 ON" counter and the AutoRepeat Summary, so it no longer plays more runs
+  than the queue asks for.
+- Story plays again with the game's new font. The bot waited on the chapter
+  map without opening an episode.
 
 ## [1.11.6] - 2026-12-11
 
