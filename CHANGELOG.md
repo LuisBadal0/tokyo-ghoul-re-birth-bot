@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.11.7] - 2026-12-12
+
 ### Fixed
 
 - The bot turns Auto back on in every arena. It knew the new button by a
