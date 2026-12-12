@@ -87,6 +87,23 @@ class NewFontBonusTests(unittest.TestCase):
         _, y = change["tap_at"]
         self.assertAlmostEqual(y, ROW3_LINE - 2 * ROW_STEP + strike.DETAILS_BELOW_BONUS, delta=6)
 
+    def test_the_x14_ward_is_opened_from_the_list(self):
+        change = strike.Strike(TEMPLATES).strike_list(screen("strike_list_x14", LIST_TOP))
+        self.assertIn("x1.4", change["label"])
+        _, y = change["tap_at"]
+        self.assertAlmostEqual(y, ROW3_LINE - 2 * ROW_STEP + strike.DETAILS_BELOW_BONUS, delta=6)
+
+    def test_x14_beats_a_number_not_yet_seen_and_x11(self):
+        """The first row shows the unread number, the second x1.4, the third x1.1."""
+        shown = list_with_unknown_bonus()
+        x14 = screen("strike_list_x14", LIST_TOP)
+        row1 = ROW3_LINE - 25 - 2 * ROW_STEP
+        shown[row1 + ROW_STEP:row1 + ROW_STEP + 60] = x14[row1:row1 + 60]
+        self.assertEqual([m for m, _ in sorted(strike.bonus_lines(shown, TEMPLATES), key=lambda line: line[1])],
+                         ["1.3", "1.4", "1.1"])
+        _, y = strike.Strike(TEMPLATES).strike_list(shown)["tap_at"]
+        self.assertAlmostEqual(y, ROW3_LINE - ROW_STEP + strike.DETAILS_BELOW_BONUS, delta=6)
+
 
 def soul_offer():
     """"Confirm Soul Recovery" in the new font: its title, its price line and
@@ -99,10 +116,10 @@ def soul_offer():
 
 
 class NewFontAutoOffTests(unittest.TestCase):
-    """The battle bar's AUTO button is also in the new font, on a plate the
-    battle field shows through. The bot's cue is a crop of the grey off
-    label that stays stable across battles (a whole-button crop matches
-    another battle at only ~0.95, under the rule's 0.97 bar)."""
+    """The battle bar's AUTO button is also in the new font. The button itself
+    is the same in every battle, but the battle field shows around its rounded
+    edges, so its picture is the inside of the button only: with the edges in
+    it, it would match in one arena and not in another."""
 
     def test_auto_off_in_battle_is_turned_back_on(self):
         cfg = bot.load_rules(paths.RULES, "strike")
@@ -115,6 +132,18 @@ class NewFontAutoOffTests(unittest.TestCase):
                 self.assertLess(x, 220)      # the AUTO button's corner
                 self.assertGreater(y, 1800)
                 self.assertLess(y, 1910)
+
+    def test_auto_off_is_seen_in_any_arena(self):
+        cfg = bot.load_rules(paths.RULES, "strike")
+        for floor in (0, 40, 128, 255):
+            with self.subTest(floor=floor):
+                shown = screen("battle_auto_off", 1780)
+                button = shown[1840:1891, 4:186].copy()
+                shown[1780:1920, :380] = floor
+                shown[1840:1891, 4:186] = button
+                found = bot.match_rule(shown, cfg["rules"], TEMPLATES, cfg["threshold"], {})
+                self.assertIsNotNone(found)
+                self.assertEqual(found[1], "auto_battle_on")
 
     def test_auto_on_is_left_alone(self):
         cfg = bot.load_rules(paths.RULES, "strike")
