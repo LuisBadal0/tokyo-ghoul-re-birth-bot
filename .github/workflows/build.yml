@@ -4,8 +4,8 @@ name: Build
 # push to main that changes the version (a merged release pull request) also
 # publishes GitHub release v<version>, after the owner approves the "release"
 # environment run. If that run fails, re-run it: it publishes the release's own
-# commit. If it can no longer be re-run, run this workflow by hand on main, which
-# publishes main as it is now when its version has no release.
+# commit. If that can't work, run this workflow by hand on main, which publishes
+# main as it is now when its version has no release (see CONTRIBUTING.md).
 
 on:
   push:
@@ -147,11 +147,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.decide.outputs.tag }}
         run: |
-          # A draft left by a run that was cut short is not a release.
-          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
-            echo "::notice::$TAG is already released; nothing to publish."
-            echo "done=true" >> "$GITHUB_OUTPUT"
-          fi
+          # The same check as decide-release.sh, repeated here because this job
+          # doesn't check out the repository.
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>&1) || true
+          case "$draft" in
+            false)
+              echo "::notice::$TAG is already released; nothing to publish."
+              echo "done=true" >> "$GITHUB_OUTPUT" ;;
+            true | "release not found") ;;
+            *) echo "::error::Couldn't check whether $TAG is released: $draft"; exit 1 ;;
+          esac
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: steps.released.outputs.done != 'true'
         with:

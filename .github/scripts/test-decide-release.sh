@@ -10,13 +10,15 @@ failures=0
 
 # The stand-in knows one published release (RELEASED), one unpublished draft
 # (DRAFT) and tgbot/__init__.py as it was at one commit (commit "before", with
-# the version PREVIOUS). Like gh, it prints GitHub's error for anything else.
+# the version PREVIOUS). Like gh, it prints GitHub's error for anything else, and
+# for every release while GitHub is down (DOWN).
 mkdir "$dir/bin"
 cat > "$dir/bin/gh" <<'GH'
 #!/usr/bin/env bash
 case "$*" in
   "release view "*)
-    if [ -n "$RELEASED" ] && [ "$3" = "$RELEASED" ]; then echo false
+    if [ -n "$DOWN" ]; then echo "HTTP 502: Server Error" >&2; exit 1
+    elif [ -n "$RELEASED" ] && [ "$3" = "$RELEASED" ]; then echo false
     elif [ -n "$DRAFT" ] && [ "$3" = "$DRAFT" ]; then echo true
     else echo "release not found" >&2; exit 1; fi ;;
   "api "*" repos/owner/app/contents/tgbot/__init__.py?ref=before")
@@ -30,10 +32,16 @@ esac
 GH
 chmod +x "$dir/bin/gh"
 
+# The script reads CHANGELOG.md from the folder it runs in.
+mkdir "$dir/clean" "$dir/pending"
+printf '## [Unreleased]\n\n## [1.9.0] - 2026-01-02\n\n- A change.\n' > "$dir/clean/CHANGELOG.md"
+printf '## [Unreleased]\r\n\r\n### Added\r\n\r\n- Merged later.\r\n\r\n## [1.9.0] - 2026-01-02\r\n\r\n- A change.\r\n' > "$dir/pending/CHANGELOG.md"
+
 decide() { # VAR=value ...
-  env PATH="$dir/bin:$PATH" GH_REPO=owner/app EVENT=push BEFORE=before VERSION=1.9.0 \
-    RELEASED= DRAFT= PREVIOUS= "$@" bash "$script" 2> "$dir/log"
+  (cd "$dir/$changelog" && env PATH="$dir/bin:$PATH" GH_REPO=owner/app EVENT=push BEFORE=before VERSION=1.9.0 \
+    RELEASED= DRAFT= PREVIOUS= DOWN= "$@" bash "$script" 2> "$dir/log")
 }
+changelog=clean
 
 expect() { # name, publish, text in the log, VAR=value ...
   local name=$1 publish=$2 log=$3 out
@@ -49,19 +57,32 @@ expect() { # name, publish, text in the log, VAR=value ...
   fi
 }
 
+expect_error() { # name, text in the log, VAR=value ...
+  local name=$1 log=$2 out
+  shift 2
+  if out=$(decide "$@"); then
+    printf 'FAIL %s: should have failed, got\n%s\n' "$name" "$out"; failures=$((failures + 1))
+  elif [ -n "$out" ] || ! grep -qF -- "$log" "$dir/log"; then
+    printf 'FAIL %s: got\n%s\n%s\n' "$name" "$out" "$(cat "$dir/log")"; failures=$((failures + 1))
+  else
+    echo "ok   $name"
+  fi
+}
+
+hand="EVENT=workflow_dispatch"
 expect "publishes the push that changes the version" true "after approval" PREVIOUS=1.8.3
 expect "doesn't publish a push that keeps the version" false "earlier push" PREVIOUS=1.9.0
 expect "doesn't publish a released version" false "already released" PREVIOUS=1.8.3 RELEASED=v1.9.0
-expect "publishes with a warning when the previous version can't be read" true "::warning::" PREVIOUS=
-expect "publishes with a warning when there is no previous commit" true "::warning::" PREVIOUS=1.9.0 BEFORE=
-expect "publishes by hand a version with no release" true "by hand" EVENT=workflow_dispatch BEFORE= PREVIOUS=1.9.0
-expect "doesn't publish by hand a released version" false "already released" EVENT=workflow_dispatch BEFORE= RELEASED=v1.9.0
 expect "doesn't take a leftover draft for a release" true "after approval" PREVIOUS=1.8.3 DRAFT=v1.9.0
-
-if decide VERSION=1.9.0-beta PREVIOUS=1.8.3 > /dev/null; then
-  echo "FAIL refuses a version that isn't X.Y.Z"; failures=$((failures + 1))
-else
-  echo "ok   refuses a version that isn't X.Y.Z"
-fi
+expect_error "fails when the previous version can't be read" "Couldn't read the version before this push" PREVIOUS=
+expect_error "fails when there is no previous commit" "Couldn't read the version before this push" PREVIOUS=1.8.3 BEFORE=
+expect_error "fails when GitHub can't say whether the version is released" "HTTP 502" PREVIOUS=1.8.3 DOWN=1
+expect "publishes by hand a version with no release" true "by hand" $hand BEFORE= PREVIOUS=1.9.0
+expect "doesn't publish by hand a released version" false "already released" $hand BEFORE= RELEASED=v1.9.0
+expect_error "fails by hand when GitHub can't say whether the version is released" "HTTP 502" $hand BEFORE= DOWN=1
+expect_error "refuses a version that isn't X.Y.Z" "Unexpected version" VERSION=1.9.0-beta PREVIOUS=1.8.3
+changelog=pending
+expect_error "doesn't publish by hand changes the notes don't list" "Unreleased" $hand BEFORE=
+expect "publishes a push that changes the version whatever Unreleased lists" true "after approval" PREVIOUS=1.8.3
 
 [ "$failures" -eq 0 ] || { echo "$failures failed"; exit 1; }
