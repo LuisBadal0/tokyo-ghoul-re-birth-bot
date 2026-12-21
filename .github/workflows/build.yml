@@ -1,5 +1,12 @@
 name: Build
 
+# Every pull request and push to main tests, builds and self-tests the exe. The
+# push to main that changes the version (a merged release pull request) also
+# publishes GitHub release v<version>, after the owner approves the "release"
+# environment run. If that run fails, re-run it: it publishes the release's own
+# commit. If it can no longer be re-run, run this workflow by hand on main, which
+# publishes main as it is now when its version has no release.
+
 on:
   push:
     branches: [main]
@@ -37,6 +44,8 @@ jobs:
         run: |
           bash .github/scripts/test-release-notes.sh
           bash .github/scripts/release-notes.sh "$VERSION" > /dev/null
+      - name: Release decision works
+        run: bash .github/scripts/test-decide-release.sh
       - name: Agent hooks work
         run: bash .claude/hooks/test-hooks.sh
 
@@ -89,9 +98,10 @@ jobs:
           if-no-files-found: error
 
   decide:
-    # Whether this push to main carries a version that has no release yet.
-    # A separate job, so only an actual release waits for approval.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Whether this push to main set a version that has no release yet, or this is
+    # a run by hand on main to publish one. A separate job, so only an actual
+    # release waits for approval.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [version, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -99,26 +109,18 @@ jobs:
       publish: ${{ steps.decide.outputs.publish }}
       tag: ${{ steps.decide.outputs.tag }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Decide whether to publish
         id: decide
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Unexpected version '$VERSION'." >&2
-            exit 1
-          fi
-          tag="v$VERSION"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release $tag already exists; nothing to publish."
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Publishing $tag after approval."
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: bash .github/scripts/decide-release.sh >> "$GITHUB_OUTPUT"
 
   release:
     # Signs and publishes. The signing key is a secret of the "release"
@@ -136,14 +138,31 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      # Another run may have published this version while this one waited for
+      # approval. Every later step checks this one, so nothing is signed twice.
+      - name: Stop if this version is already released
+        id: released
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.decide.outputs.tag }}
+        run: |
+          # A draft left by a run that was cut short is not a release.
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+            echo "::notice::$TAG is already released; nothing to publish."
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: steps.released.outputs.done != 'true'
         with:
           name: TokyoGhoulBot-Windows-x64
           path: release
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.released.outputs.done != 'true'
         with:
           subject-path: release/*.exe
       - name: Sign the in-app update manifest
+        if: steps.released.outputs.done != 'true'
         # The app installs an update only when update.json verifies against the
         # public key built into it, so a release is never published unsigned.
         env:
@@ -177,6 +196,7 @@ jobs:
           openssl dgst -sha256 -verify "$RUNNER_TEMP/update-signing-key.pub" -sigopt rsa_padding_mode:pss \
             -sigopt rsa_pss_saltlen:32 -signature release/update.json.sig release/update.json
       - name: Publish release
+        if: steps.released.outputs.done != 'true'
         # The CHANGELOG section first, then GitHub's list of merged pull requests
         # ("What's Changed") and the compare link to the previous release.
         env:

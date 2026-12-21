@@ -15,7 +15,8 @@
   then approves the `release` environment run, which signs `update.json` and
   publishes the release. Its notes are that section, each wrapped bullet joined
   into one line, followed by GitHub's list of merged pull requests and the
-  compare link to the previous release.
+  compare link to the previous release. Later merges don't publish it: if its
+  run fails, the owner re-runs it, or runs **Build** by hand on `main`.
 - Never commit secrets, account data or build output.
 - Keep real secrets outside the project folder. The deny rules in
   `.claude/settings.json` stop Claude's file tools and simple shell reads

@@ -91,8 +91,17 @@ the in-app update manifest (`update.json`) and publishes GitHub release
 the version's `CHANGELOG.md` section, with each wrapped bullet joined into one
 line, then GitHub's "What's Changed" list of merged pull requests and the
 compare link to the previous release. CI fails when the current version has no
-dated section with at least one bullet. A version that is already released is
-not published again; releases cannot be changed once published.
+dated section with at least one bullet.
+
+Only the merge that changes the version publishes it: later merges neither
+publish nor ask for approval, even while the release still waits. If the release
+run fails, re-run its failed jobs, which publishes the release's own commit. If
+it can no longer be re-run (GitHub allows it for 30 days), run **Build** by hand
+on `main` (**Actions → Build → Run workflow**). That publishes `main` as it is
+now, after the same approval; if **Unreleased** already lists changes, open a
+release pull request for a new version instead, so they get their notes. A
+version that is already released is not published again; releases cannot be
+changed once published.
 
 Installed copies of the app find the release by themselves and offer an
 **Update** button. They install it only if `update.json` is signed with the
