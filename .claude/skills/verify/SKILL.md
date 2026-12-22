@@ -26,13 +26,21 @@ BlueStacks, game or update server.
 - Do not let a check tap the real game. Drive the window without pressing
   Start, or simulate a run the way the existing checks do: feed the app fake
   bot log lines through `App._track`, or start a stand-in bot process
-  (`python -c "print('...')"`) by replacing `App._command`.
-- Never let a check write over the person's own files: patch `paths.PROGRESS`
-  to a scratch file and stub `App._store` / `App.save_names` when a check
-  presses Start or closes the window.
-- The exe: `build.bat`, then `TokyoGhoulBot.exe --self-test report.json`
-  (exit 0, `"ok": true`). To check it works on its own, copy only the exe to an
+  (`python -c "print('...')" --control`): replace `App._command` with one that
+  calls the real method first, which sets up the queue and totals, and returns
+  the stand-in's command line instead.
+- Never let a check write over the person's own files: before creating `App`,
+  patch `paths.PROGRESS` and `paths.SETTINGS` to scratch files and stub
+  `App._store`.
+- The exe: `build.bat`, then the self-test (exit 0, `"ok": true`). The exe has no
+  console, so PowerShell doesn't wait for a plain call: wait for it, as CI does,
+  before reading the report. To check it works on its own, copy only the exe to an
   empty folder and run the self-test there.
+
+  ```powershell
+  $p = Start-Process .\TokyoGhoulBot.exe -ArgumentList '--self-test', 'self-test.json' -Wait -PassThru
+  $p.ExitCode; Get-Content self-test.json
+  ```
 
 ## 3. Use the change
 
@@ -41,11 +49,11 @@ Main flows, as "do this → expect that":
 - Queue wards (click cards) → the Queue panel lists them in order with runs and
   difficulty and the total runs.
 - All runs / All difficulty → every card changes; the panel refreshes once.
-- Fake a run (`Ward #N ...: starting run k/r`, `... runs done`, `Next: Ward #N`)
-  → panel highlights the current ward with runs left; the line under the title
-  shows "● Running · Ward #N ... · done/total" and the thin line under the
-  header fills; `data/progress.json` (the patched copy) has
-  the counts.
+- Fake a run of queued wards (`Ward #N <name> (A): starting run k/r`,
+  `Ward #N <name>: k/r runs done`, `Quests cleared this session: k`,
+  `Next: Ward #N`) → panel highlights the current ward with runs left; the line
+  under the title shows "● Running · Ward #N ... · done/total" and the thin line
+  under the header fills; `data/progress.json` (the patched copy) has the counts.
 - Stop, then Start with the same queue → asks to continue; Yes gives the bot
   only the remaining runs.
 - Pause / Resume (fake "Paused." / "Resumed." lines) → button, the line under

@@ -381,7 +381,8 @@ python -m pip install --require-hashes -r requirements.lock   # Python 3.13
 python app.py                                                 # the app
 python -m unittest discover -s tests -t . -v                  # offline tests
 build.bat                                                     # makes TokyoGhoulBot.exe
-TokyoGhoulBot.exe --self-test report.json                     # checks a build
+$p = Start-Process .\TokyoGhoulBot.exe -ArgumentList '--self-test', 'self-test.json' -Wait -PassThru
+$p.ExitCode; Get-Content self-test.json   # 0 and "ok": true
 ```
 
 `build.bat` packs `data/` (rules, images, ward names) into the exe, so after

@@ -43,12 +43,15 @@
   and so do updates to tests for behaviour it changes on purpose; **Checks**
   says why each existing test changed.
 - After three failed rounds of fixing the same problem, stop and ask the owner.
-- Reviews follow `REVIEW.md`.
+- Reviews follow `REVIEW.md`. Before opening a pull request, review the diff
+  with fresh context (`/code-review high`, plus `/security-review` when it
+  touches credentials, network code, the updater or CI). Fix each finding, or
+  say in **Checks** why it stays.
 - Hooks in `.claude/settings.json` (Claude Code) and `.codex/hooks.json`
   (Codex) run the same scripts: they install dependencies when a session starts
-  (`.claude/hooks/setup.sh`), format each edited file (`format.sh`) and run the
-  fast checks before the agent stops (`run-checks.sh`). Reading secrets and
-  force-pushing are denied in `.claude/settings.json`.
+  (`.claude/hooks/setup.sh`) and run the fast checks before the agent stops with
+  uncommitted changes or commits it hasn't pushed (`run-checks.sh`). Reading
+  secrets and force-pushing are denied in `.claude/settings.json`.
 
 ## Project
 
@@ -83,7 +86,7 @@ built exe. `data/` holds the rules, button images and ward pictures, which
 | Setup | `python -m pip install --require-hashes -r requirements.lock` (Python 3.13) |
 | Run   | `python app.py` (the window), `python bot.py --test` (what the bot sees, no taps) |
 | Test  | `python -m unittest discover -s tests -t . -v` |
-| Build | `build.bat`, then `TokyoGhoulBot.exe --self-test report.json` (exit 0 and `"ok": true`) |
+| Build | `build.bat`, then the self-test as in the `verify` skill, which waits for the exe (exit 0 and `"ok": true`) |
 
 `requirements.txt` holds the pins; after changing it, regenerate the lock with
 `uv pip compile requirements.txt --generate-hashes --python-version 3.13 --python-platform windows --no-header -o requirements.lock`.
