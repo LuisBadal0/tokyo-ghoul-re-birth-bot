@@ -26,10 +26,12 @@ BlueStacks, game or update server.
 - Do not let a check tap the real game. Drive the window without pressing
   Start, or simulate a run the way the existing checks do: feed the app fake
   bot log lines through `App._track`, or start a stand-in bot process
-  (`python -c "print('...')"`) by replacing `App._command`.
-- Never let a check write over the person's own files: patch `paths.PROGRESS`
-  to a scratch file and stub `App._store` when a check presses Start or closes
-  the window.
+  (`python -c "print('...')" --control`): replace `App._command` with one that
+  calls the real method first, which sets up the queue and totals, and returns
+  the stand-in's command line instead.
+- Never let a check write over the person's own files: before creating `App`,
+  patch `paths.PROGRESS` and `paths.SETTINGS` to scratch files and stub
+  `App._store`.
 - The exe: `build.bat`, then the self-test (exit 0, `"ok": true`). The exe has no
   console, so PowerShell doesn't wait for a plain call: wait for it, as CI does,
   before reading the report. To check it works on its own, copy only the exe to an

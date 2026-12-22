@@ -36,7 +36,8 @@ and self-test it:
 
 ```powershell
 build.bat
-TokyoGhoulBot.exe --self-test report.json   # exit code 0 and "ok": true in report.json
+$p = Start-Process .\TokyoGhoulBot.exe -ArgumentList '--self-test', 'self-test.json' -Wait -PassThru
+$p.ExitCode; Get-Content self-test.json   # 0 and "ok": true
 ```
 
 ## Verify

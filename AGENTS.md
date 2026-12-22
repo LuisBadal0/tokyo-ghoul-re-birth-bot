@@ -85,7 +85,7 @@ built exe. `data/` holds the rules, button images and ward pictures, which
 | Setup | `python -m pip install --require-hashes -r requirements.lock` (Python 3.13) |
 | Run   | `python app.py` (the window), `python bot.py --test` (what the bot sees, no taps) |
 | Test  | `python -m unittest discover -s tests -t . -v` |
-| Build | `build.bat`, then `TokyoGhoulBot.exe --self-test report.json` (exit 0 and `"ok": true`) |
+| Build | `build.bat`, then the self-test as in the `verify` skill, which waits for the exe (exit 0 and `"ok": true`) |
 
 `requirements.txt` holds the pins; after changing it, regenerate the lock with
 `uv pip compile requirements.txt --generate-hashes --python-version 3.13 --python-platform windows --no-header -o requirements.lock`.
