@@ -44,17 +44,15 @@ TokyoGhoulBot.exe --self-test report.json   # exit code 0 and "ok": true in repo
 Before opening a pull request, run the change as a user would and write what
 you ran and saw in **Checks**. For agents this is the `verify` skill in
 `.claude/skills/verify/`. The scripts in `.claude/hooks/` install dependencies
-when an agent session starts, format each file the agent edits, and run the
-fast checks whenever the agent finishes with uncommitted changes, sending it
-back to fix failures. Claude Code runs them from `.claude/settings.json` and
-Codex from `.codex/hooks.json`. Codex asks you to trust the project's hooks the
-first time, and again after they change (`/hooks`). On Windows both run the
-scripts with Git Bash, which must be installed. Agents sometimes write files
-with shell commands, which aren't formatted on edit, so the fast checks should
-include the formatter's check. `bash .claude/hooks/test-hooks.sh` tests the
-scripts. Reviews follow [REVIEW.md](REVIEW.md); change it, CI or hooks in
-their own pull request. Tests for a change go in the same pull request as the
-change.
+when an agent session starts, and run the fast checks whenever the agent
+finishes with uncommitted changes or commits it hasn't pushed, sending it back
+to fix failures (CI checks what is pushed, once it has a pull request). Claude
+Code runs them from `.claude/settings.json` and Codex from `.codex/hooks.json`.
+Codex asks you to trust the project's hooks the first time, and again after they
+change (`/hooks`). On Windows both run the scripts with Git Bash, which must be
+installed. `bash .claude/hooks/test-hooks.sh` tests the scripts. Reviews follow
+[REVIEW.md](REVIEW.md); change it, CI or hooks in their own pull request. Tests
+for a change go in the same pull request as the change.
 
 Screenshots of the game (for example from `unknown/`) can show your player
 name or account: crop or blur them before putting them in a pull request.
