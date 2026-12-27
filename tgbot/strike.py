@@ -70,19 +70,23 @@ BONUSES = (("1.4", "strike_atk_1_4"), ("1.2", "strike_atk_1_2"), ("1.1", "strike
 UNKNOWN_BONUS = "1.3"
 # The game has drawn the list in two fonts: each font's pictures are one look
 # of these templates, and "...llies by 1." without the last digit is as wide
-# in every picture of a font. The new font ("@2-font") has no x1.2 picture
-# yet: that line reads as UNKNOWN_BONUS, between x1.1 and x1.4, until its
-# picture is added.
+# in every picture of a font.
 FONTS = (("", 130), ("2-font", 136))  # (look tag, prefix width)
 LINE_THRESHOLD = 0.9  # finding a bonus line by its start
+# Only the red channel is compared: the yellow text is bright in it and every
+# teal the game has drawn behind the text is dark, so a redrawn row still
+# matches (a line's start scores 0.93 or more, anything else about 0.6).
+RED = 2
+# The last digit alone: its own picture scores 0.85 or more, another under 0.7.
+DIGIT_THRESHOLD = 0.8
 ROW_GAP = 150         # bonus lines are a row (233 px) apart
 
 
 def _font_lines(area, pictures, prefix_width):
     """[(multiplier, top y in `area`, height)] of the bonus lines in one font.
-    A line is found by its start, then read by the picture that matches it
-    (the x1.2 line scores about 0.88 against the x1.4 picture, so that bar is
-    high)."""
+    A line is found by its start, then read by the picture that matches it: the
+    whole line and also its last digit alone, because lines that differ only in
+    that digit score up to 0.97 on the whole (x1.3 against the x1.2 picture)."""
     h, w = pictures[0][1].shape[:2]
     scores = cv2.matchTemplate(area, pictures[0][1][:, :prefix_width], cv2.TM_CCOEFF_NORMED)
     lines = []
@@ -95,7 +99,10 @@ def _font_lines(area, pictures, prefix_width):
         read = UNKNOWN_BONUS
         if line.shape[0] >= h and line.shape[1] >= w:
             for multiplier, picture in pictures:
-                if cv2.matchTemplate(line, picture, cv2.TM_CCOEFF_NORMED).max() >= 0.95:
+                digit = picture[:, prefix_width - 1:]
+                if (cv2.matchTemplate(line, picture, cv2.TM_CCOEFF_NORMED).max() >= 0.95
+                        and cv2.matchTemplate(line[:, prefix_width - 1:], digit,
+                                              cv2.TM_CCOEFF_NORMED).max() >= DIGIT_THRESHOLD):
                     read = multiplier
                     break
         lines.append((read, y, h))
@@ -104,11 +111,11 @@ def _font_lines(area, pictures, prefix_width):
 def bonus_lines(screen, templates):
     """[(multiplier, centre y)] of every bonus line in the list, in either font."""
     x1, y1, x2, y2 = LIST_REGION
-    area = screen[y1:y2, x1:x2]
+    area = screen[y1:y2, x1:x2, RED]
     lines = []
     for tag, prefix_width in FONTS:
         pictures = [(m, look(templates, name, tag)) for m, name in BONUSES]
-        pictures = [(m, p) for m, p in pictures if p is not None]
+        pictures = [(m, p[:, :, RED]) for m, p in pictures if p is not None]
         if not pictures:
             continue
         for read, y, h in _font_lines(area, pictures, prefix_width):

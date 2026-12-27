@@ -20,6 +20,7 @@ import cv2
 import numpy as np
 
 from tgbot import bot, paths, strike
+from tgbot.common import Finished
 from tgbot.vision import load_templates
 
 FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures")
@@ -103,6 +104,72 @@ class NewFontBonusTests(unittest.TestCase):
                          ["1.3", "1.4", "1.1"])
         _, y = strike.Strike(TEMPLATES).strike_list(shown)["tap_at"]
         self.assertAlmostEqual(y, ROW3_LINE - ROW_STEP + strike.DETAILS_BELOW_BONUS, delta=6)
+
+
+class TealRowsTests(unittest.TestCase):
+    """The game redrew the Strike rows in a lighter teal with a pattern behind
+    the bonus line. The list shows x1.2 on rows 2 and 4; the event's header
+    covers row 1's line."""
+
+    ROW2_LINE, ROW4_LINE = 762, 1229
+
+    def lines(self, shown):
+        return sorted(strike.bonus_lines(shown, TEMPLATES), key=lambda line: line[1])
+
+    def list_with(self, name, source_line):
+        """The teal list with row 4's line text replaced by the one of the list
+        `name`: its yellow pixels on the teal row, as the game would draw it."""
+        shown = screen("strike_list_x12_teal", LIST_TOP)
+        source = screen(name, LIST_TOP)[source_line - 17:source_line + 17, 440:990].astype(float)
+        plain = screen("strike_list_x12_teal", LIST_TOP)[
+            self.ROW4_LINE - ROW_STEP - 17:self.ROW4_LINE - ROW_STEP + 17, 440:990].astype(float)
+        ink = np.clip(source[:, :, 2:] / 210, 0, 1)  # the dark row has no red, the text a lot
+        text = np.array([20, 235, 225], float)
+        shown[self.ROW4_LINE - 17:self.ROW4_LINE + 17, 440:990] = (plain * (1 - ink) + text * ink).astype(np.uint8)
+        return shown
+
+    def test_both_x12_lines_are_read(self):
+        lines = self.lines(screen("strike_list_x12_teal", LIST_TOP))
+        self.assertEqual([m for m, _ in lines], ["1.2", "1.2"])
+        self.assertAlmostEqual(lines[0][1], self.ROW2_LINE, delta=6)
+        self.assertAlmostEqual(lines[1][1], self.ROW4_LINE, delta=6)
+
+    def test_an_x12_ward_is_opened(self):
+        change = strike.Strike(TEMPLATES).strike_list(screen("strike_list_x12_teal", LIST_TOP))
+        self.assertIn("x1.2", change["label"])
+        self.assertEqual(change["tap_at"][0], DETAILS_X)
+        self.assertAlmostEqual(change["tap_at"][1], self.ROW2_LINE + strike.DETAILS_BELOW_BONUS, delta=6)
+
+    def test_x14_and_x11_are_read_on_the_teal_rows(self):
+        for name, line, want in (("strike_list_x14", ROW3_LINE - 2 * ROW_STEP, "1.4"),
+                                 ("strike_list", ROW3_LINE, "1.1")):
+            with self.subTest(want=want):
+                self.assertEqual([m for m, _ in self.lines(self.list_with(name, line))], ["1.2", want])
+
+    def test_a_3_is_not_read_as_x12(self):
+        """No x1.3 line has been seen: this draws the game's own 3 (from row
+        4's "53%") over row 2's last digit, wherever it could sit."""
+        plain = screen("strike_list_x12_teal", LIST_TOP)
+        three = plain[1319:1343, 607:625].astype(float)
+        ink = np.clip((235 - three[:, :, 2:]) / 200, 0, 1)  # black on white
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                with self.subTest(dx=dx, dy=dy):
+                    shown = plain.copy()
+                    shown[745:780, 969:990] = plain[745 + ROW_STEP:780 + ROW_STEP, 969:990]
+                    top, left = 750 + dy, 969 + dx
+                    spot = shown[top:top + 24, left:left + 18]
+                    spot[:] = (spot * (1 - ink) + np.array([20, 235, 225], float) * ink).astype(np.uint8)
+                    self.assertEqual([m for m, _ in self.lines(shown)], ["1.3", "1.2"])
+
+    def test_teal_rows_with_no_bonus_stop(self):
+        shown = screen("strike_list_x12_teal", LIST_TOP)
+        for line in (self.ROW2_LINE, self.ROW4_LINE):
+            row3 = self.ROW2_LINE + ROW_STEP
+            shown[line - 25:line + 25] = shown[row3 - 25:row3 + 25].copy()
+        with self.assertRaises(Finished) as done:
+            strike.Strike(TEMPLATES).strike_list(shown)
+        self.assertEqual(done.exception.reason, "no_strike_ward")
 
 
 def soul_offer():
