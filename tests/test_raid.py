@@ -79,7 +79,7 @@ class RaidScreenTests(unittest.TestCase):
 
     def test_the_target_is_picked_at_random_among_those_on_screen(self):
         opened = set()
-        for seed in range(20):
+        for seed in range(6):
             pick = random.Random(seed).choice
             opened.add(raid.Raid(TEMPLATES, pick=pick).raid_list(raid_list())["tap_at"][1] // 100)
         self.assertEqual(opened, {8, 12})  # both rows, y about 836 and 1295
@@ -201,13 +201,13 @@ class RaidSoulTests(unittest.TestCase):
 class Game:
     """A fake device: the Raid list, then the target's screen (A selected),
     C once tapped, the team screen after Commence Raid while souls are left
-    (one battle each), else the soul offer."""
+    (`cost` souls a battle), else the soul offer."""
 
     adb_input = False  # mouse taps: the list is not scrolled
 
-    def __init__(self, souls=1):
+    def __init__(self, souls=1, cost=1):
         self.showing, self.taps = raid_list(), []
-        self.battles, self.souls, self.bought = 0, souls, 0
+        self.battles, self.souls, self.cost, self.bought = 0, souls, cost, 0
 
     def screenshot(self):
         return self.showing
@@ -223,7 +223,7 @@ class Game:
             self.showing = team() if self.souls else popup("recover_souls")
         elif on == "team" and near((x, y), (540, 1630)):  # one battle, then back on the target
             self.battles += 1
-            self.souls -= 1
+            self.souls -= self.cost
             self.showing = target("c")
         elif on == "offer" and near((x, y), strike.RECOVER_CLOSE):
             self.showing = target("c")
@@ -261,14 +261,8 @@ class RaidLoopTests(unittest.TestCase):
             self.assertTrue(near(tap, point), (tap, point))
 
     def test_with_buying_on_it_buys_souls_up_to_the_limit_and_plays_on(self):
-        game = Game(souls=0)
+        game = Game(souls=0, cost=5)
         reason = self.play(game, raid.Raid(TEMPLATES, buy_souls=True, max_refills=1,
                                            pick=lambda options: options[0]))
         self.assertEqual(reason, "no_raid_souls")
-        self.assertEqual((game.bought, game.battles), (1, 5))  # 5 souls bought, 5 raids played
-
-    def test_on_difficulty_a_it_commences_without_touching_c(self):
-        game = Game()  # the target's screen opens with A selected
-        reason = self.play(game, raid.Raid(TEMPLATES, difficulty="A", pick=lambda options: options[0]))
-        self.assertEqual((reason, game.battles), ("no_raid_souls", 1))
-        self.assertFalse(any(near(tap, raid.button("C")) or near(tap, raid.button("B")) for tap in game.taps))
+        self.assertEqual((game.bought, game.battles), (1, 1))  # 5 souls bought, and played

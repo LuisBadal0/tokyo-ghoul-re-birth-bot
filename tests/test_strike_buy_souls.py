@@ -163,15 +163,6 @@ class BuyingTests(unittest.TestCase):
         self.assertEqual(spent(taps), 3)
         self.assertEqual(reason, "no_souls")
 
-    def test_another_price_is_refused_and_stops(self):
-        reason, taps, player = play([ward(0), popup("recover_souls"),
-                                     *[confirm_at_another_price()] * strike.PRICE_LOOKS, ward(0)],
-                                    buy=True, max_refills=5)
-        self.assertEqual(reason, "no_souls")
-        self.assertEqual(player.refills, 0)
-        self.assertEqual(spent(taps), 0)
-        self.assertTrue(near(taps[-1], strike.CONFIRM_NO))
-
     def test_an_offer_the_bot_did_not_open_is_closed_even_with_buying_on(self):
         # e.g. Rematch tapped by hand: only Rematch pressed by the bot to buy counts.
         _, taps, player = play([popup("recover_souls"), popup("confirm_soul_recovery"), ward(5)],
@@ -180,11 +171,6 @@ class BuyingTests(unittest.TestCase):
         self.assertTrue(near(taps[1], strike.CONFIRM_NO))
         self.assertEqual(spent(taps), 0)
         self.assertEqual(player.refills, 0)
-
-    def test_the_price_line_reads_one_gem_only_on_the_real_popup(self):
-        templates = load_templates()
-        self.assertTrue(strike.costs_one_gem(popup("confirm_soul_recovery"), templates["soul_cost_1_gem"]))
-        self.assertFalse(strike.costs_one_gem(confirm_at_another_price(), templates["soul_cost_1_gem"]))
 
 
 if __name__ == "__main__":

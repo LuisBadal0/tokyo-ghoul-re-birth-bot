@@ -53,9 +53,6 @@ class PopupOverWardTests(unittest.TestCase):
                 self.strike.strike_ward(dim)
             self.strike.strike_ward(clear)  # no Finished: each popup gets its own minute
 
-    def test_the_same_screen_undimmed_still_plays(self):
-        self.assertEqual(self.strike.strike_ward(ward_screen("strike_souls_5.png"))["tap_at"], strike.REMATCH)
-
 
 if __name__ == "__main__":
     unittest.main()

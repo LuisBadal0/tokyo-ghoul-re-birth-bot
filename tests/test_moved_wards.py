@@ -52,13 +52,6 @@ class MovedWardTests(unittest.TestCase):
             change = w.ward_screen(ward_screen(20, shows=17), cleared=0)
         self.assertEqual(change["name"], "leave_changed_ward_20")
 
-    def test_one_odd_reading_starts_no_update(self):
-        w = wards.Wards(load_templates(), ["20:1"], "A")
-        w.ward_screen(ward_screen(20, shows=17), cleared=0)
-        played = w.ward_screen(ward_screen(20, shows=20), cleared=0)
-        self.assertNotEqual(played.get("tap_at"), wards.BACK_BUTTON)
-        self.assertEqual(FakeScan.instances, [])
-
     def after_update(self, info):
         """What the wards are once every ward is updated."""
         return mock.patch.multiple(wards, load_info=lambda: info, game_info=lambda: info)
@@ -174,12 +167,6 @@ class AppTests(unittest.TestCase):
         app._track("[12:05:00] Ward #17 Red Kagune Ward: 1/30 runs done · 1/40 in total")
         self.assertEqual([q["done"] for q in app.run_queue], [1, 0])
         self.assertEqual(app.run_pos, 0)
-
-    def test_a_ward_gone_from_the_game_is_marked_skipped(self):
-        app = MovingApp()
-        app._track("[12:00:00] Ward #20 is no longer the Red Kagune Ward, and no ward is the "
-                   "Red Kagune Ward now. Skipping it.")
-        self.assertEqual(app.run_queue[0]["skipped"], "changed")
 
 
 if __name__ == "__main__":

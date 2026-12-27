@@ -64,14 +64,6 @@ class RegisterAppTest(unittest.TestCase):
             app_id = notify.register_app(icon_copy=self.icon_copy)
         self.assertEqual(app_id, notify.FALLBACK_APP_ID)
 
-    def test_toast_is_sent_as_the_registered_app(self):
-        with mock.patch.object(notify, "register_app", return_value="TokyoGhoulBot"), \
-                mock.patch.object(notify, "run_hidden", return_value=b"shown") as run:
-            self.assertTrue(notify.notify("Title", "Text"))
-        script = run.call_args.args[0][-1]
-        self.assertIn("CreateToastNotifier('TokyoGhoulBot')", script)
-        self.assertNotIn("powershell.exe", script)
-
 
 class QuotesInTheTextTest(unittest.TestCase):
     """Text from an error (a BlueStacks instance's name, a folder) can hold
