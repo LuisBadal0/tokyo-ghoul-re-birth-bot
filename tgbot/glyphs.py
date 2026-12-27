@@ -33,6 +33,12 @@ CELL_W, CELL_H = 40, 32  # a glyph is compared at this size
 # and 0.08 or more ahead of the next one (a small "6" against "8").
 SAME_GLYPH = 0.85
 MARGIN = 0.05
+# The new font's "5" and "6" look alike: a "6" scores up to 0.98 as a "5". A
+# glyph this sure needs less of a lead. That is safe while each size the game
+# uses (big, header, small) has all ten digits saved: with the font's own digits
+# drawn at 34 sizes, none was read as another character.
+SURE_GLYPH = 0.95
+SURE_MARGIN = 0.02
 SLACK = 2
 # The counter's narrow digits look more alike: in either style the right one
 # scored 0.97 or more and 0.04 or more ahead of any other (a "6" against "8").
@@ -122,6 +128,8 @@ def classify(glyph, library, same=SAME_GLYPH, margin=MARGIN):
         return None
     best, char = scores[0]
     second = scores[1][0] if len(scores) > 1 else -1.0
+    if best >= SURE_GLYPH:
+        margin = min(margin, SURE_MARGIN)
     return char if best >= same and best - second >= margin else None
 
 
