@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.11.9] - 2026-12-27
+
 ### Fixed
 
 - Raid and Strike buy souls again when **Buy 5 for 1 Kaku Gem** is on. The game
