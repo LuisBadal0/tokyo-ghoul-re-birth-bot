@@ -362,8 +362,9 @@ class ScanTests(ExeFolders):
         self.assertEqual(self.saved(), {})  # nothing added or updated
         self.assertTrue(any("number could not be read" in line for line in self.logged))
         summary = next(line for line in self.logged if line.startswith("Scan done: "))
-        self.assertIn("left as they are: a ward whose number has a new digit", summary)
-        self.assertNotIn("added", summary)  # nothing added; the 12 wards not in this short list are removed
+        self.assertIn("left as they are: a ward whose number could not be read", summary)
+        self.assertNotIn("added", summary)
+        self.assertNotIn("removed", summary)  # the unread row may be any of the wards not seen
 
     def test_wards_no_longer_in_the_list_are_removed(self):
         list_screen = incident_screen([LABELS[3], LABELS[20]])

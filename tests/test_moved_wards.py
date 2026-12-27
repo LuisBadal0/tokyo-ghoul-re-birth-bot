@@ -19,6 +19,8 @@ class FakeScan:
     """Stands in for tgbot.scan.Scan: one ward screen, then the list's end."""
     instances = []
 
+    seen = listed = frozenset()  # as a Scan has them
+
     def __init__(self, templates):
         self.wards_read = 0
         FakeScan.instances.append(self)

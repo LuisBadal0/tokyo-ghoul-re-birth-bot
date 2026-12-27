@@ -160,7 +160,7 @@ HEADER_TEXT = (30, 305, 330, 380)  # where "Ward #NN" is read on a ward's screen
 def header_number(screen):
     """The number in a ward screen's "Ward #NN", as the game's 2.0 draws it, or None."""
     x1, y1, x2, y2 = HEADER_TEXT
-    return glyphs.read_number(screen[y1:y2, x1:x2], digits())
+    return glyphs.read_number(screen[y1:y2, x1:x2], digits(), clear=True)
 
 
 def ward_on_screen(screen, headers):
@@ -314,9 +314,17 @@ NUMBER_ABOVE, NUMBER_BELOW, NUMBER_X = 150, 10, (40, 215)
 
 def row_number(screen, dy):
     """The ward number a 2.0 row shows, or None (not read, or hidden above
-    the list's edge: a glyph cut by the edge is left out)."""
+    the list's edge: a glyph cut by the edge is left out). The small "#NN"
+    can touch the row's top border, which is taken out first."""
     x1, x2 = NUMBER_X
-    return glyphs.read_number(screen[max(VIEW_TOP, dy - NUMBER_ABOVE):dy + NUMBER_BELOW, x1:x2], digits())
+    area = screen[max(VIEW_TOP, dy - NUMBER_ABOVE):dy + NUMBER_BELOW, x1:x2]
+    return glyphs.read_number(area, digits(), glyphs.without_borders(glyphs.text_mask(area)))
+
+
+def number_shown(dy):
+    """Whether a 2.0 row with its Details button at `dy` is far enough down
+    the list for its number to show, small or big."""
+    return dy - NUMBER_ABOVE >= VIEW_TOP
 
 
 def list_rows(screen, details_tpl, labels):
@@ -505,6 +513,10 @@ COUNTER_TEXT = (905, 1771, 1070, 1822)
 MAX_WRONG_SCREENS = 3
 # A banner still loading is waited for this many screenshots (wait_for_banner).
 MAX_BANNER_WAITS = 10
+# A ward screen's "Ward #NN" that does not read is read again on this many
+# screenshots: in winter the game lets snow fall over it, and a flake on the
+# number is gone a moment later.
+MAX_HEADER_WAITS = 20
 
 
 class Wards:
@@ -542,6 +554,7 @@ class Wards:
         for q in self.queue:  # what each queued ward is, to find it again if the game moves it
             q["name"] = self.names.get(q["ward"], "")
         self.scan = None      # the update of every ward, while it runs (tgbot/scan.py)
+        self.header_waits = 0  # screenshots of this ward screen with its number not read
         self.banner_waits = 0  # screenshots of this ward screen with its banner still loading
         self.scanned = False  # once a session
 
@@ -600,15 +613,19 @@ class Wards:
     def _after_update(self):
         """Every ward is updated: each queued ward still to play is played
         where its name is now, or skipped when no ward has its name."""
+        there = self.scan.seen | self.scan.listed  # a ward the update did not see may be gone
         self.scan = None
         self.labels, self.headers = load_pictures()
         self.names = {n: v.get("name", "") for n, v in load_info().items()}
         self.shipped = {n: v.get("name", "") for n, v in game_info().items() if isinstance(v, dict)}
         for q in self.queue[self.index:]:
             name, old = q["name"], q["ward"]
-            if not name or self.names.get(old) == name:
+            if not name:
                 continue
-            found = sorted(n for n, now in self.names.items() if now == name)
+            found = sorted((n for n, now in self.names.items() if now == name),
+                           key=lambda n: (n not in there, n != old, n))
+            if found and found[0] == old:
+                continue
             if found:
                 q["ward"] = found[0]
                 log(f"The {name} is now Ward #{found[0]} (it was Ward #{old}): playing it there.")
@@ -764,6 +781,11 @@ class Wards:
                 self._advance(cleared)
                 return {"tap_at": BACK_BUTTON, "label": "leave_ward", "name": "leave_ward"}
             on = ward_on_screen(screen, self.headers)
+            if on is None and self.header_waits < MAX_HEADER_WAITS:
+                self.header_waits += 1
+                label = "wait_for_ward_number"
+                return {"tap": False, "label": label, "name": label}
+            self.header_waits = 0
             if on != self.target["ward"]:
                 return self._leave_other_ward(screen, on)
             self.wrong_screens = 0

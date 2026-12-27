@@ -10,6 +10,16 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- "Update wards" and the ward queue find every ward again. The game moved the
+  small ward number in the Incident list against the row's border, so the bot
+  passed over those wards, and the update removed them from the app. Press
+  **Update wards** once to get them back.
+- Snow falling over a ward's number no longer makes "Update wards" leave the
+  ward out or the ward queue stop: the bot waits until the number shows.
+- "Update wards" removes no ward when it could not read a row of the list.
+
 ## [1.11.9] - 2026-12-27
 
 ### Fixed

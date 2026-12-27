@@ -133,15 +133,40 @@ def classify(glyph, library, same=SAME_GLYPH, margin=MARGIN):
     return char if best >= same and best - second >= margin else None
 
 
-def read_number(area, library):
+def without_borders(mask):
+    """`mask` with every line that is bright nearly all the way across left
+    out: a frame's border, never text. A number that touches a border would
+    otherwise be one blob with it."""
+    mask = mask.copy()
+    mask[(mask > 0).mean(axis=1) > 0.8] = 0
+    return mask
+
+
+def _covered(mask, number):
+    """Whether something bright that is none of the `number`'s own blobs
+    (its "#" and digits) sits among them or where a next digit would be."""
+    rest = mask.copy()
+    for x, y, w, h, glyph in number:
+        rest[y:y + h, x:x + w][glyph > 0] = 0
+    top, bottom = min(b[1] for b in number), max(b[1] + b[3] for b in number)
+    x, _, w, h = number[-1][:4]
+    return bool(rest[top:bottom, number[0][0]:x + w + round(0.8 * h)].any())
+
+
+def read_number(area, library, mask=None, clear=False):
     """The number of the "#NN" in `area`, or None when no line there reads
-    as "#" and digits."""
-    for line in lines(glyphs(area)):
+    as "#" and digits. `mask` is as for glyphs(). With `clear`, a number with
+    anything else bright on it is not read: a snowflake over the "6" of "#16"
+    can leave a clean "#1"."""
+    mask = text_mask(area) if mask is None else mask
+    for line in lines(glyphs(area, mask)):
         chars = [classify(blob[4], library) for blob in line]
         if HASH not in chars:
             continue
         digits = chars[len(chars) - chars[::-1].index(HASH):]  # what follows the last "#"
         if 1 <= len(digits) <= 3 and all(c is not None and c.isdigit() for c in digits) and digits[0] != "0":
+            if clear and _covered(mask, line[-len(digits) - 1:]):
+                return None
             return int("".join(digits))
     return None
 

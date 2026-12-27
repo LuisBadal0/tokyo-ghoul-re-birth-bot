@@ -1,0 +1,146 @@
+"""Ward numbers in the game's winter look.
+
+The game moved a list row's small "#NN" up until it touches the row's bright
+top border, so the bot read neither, and lets snow fall over a ward's screen,
+where a flake on "Ward #NN" hides it for a moment. "Update wards" then passed
+over most wards and removed them from the app.
+
+The fixtures are strips of the real screens (no player data). Offline:
+nothing is tapped.
+"""
+import contextlib
+import io
+import unittest
+from unittest import mock
+
+from tgbot import scan, wards
+from tgbot.common import Finished
+from tests.test_auto_wards import ExeFolders, FakeDevice
+from tests.test_ward_story_new_font import DETAILS, TEMPLATES, screen
+
+LIST = screen("incident_list_border", 340)  # at the list's end: #22 and #1 small, #15 and #10 big
+ROWS = [(676, 22), (909, 1), (1143, 15), (1376, 10)]
+SNOW = {ward: screen(f"ward_{ward}_snow", 300) for ward in (10, 15, 20)}
+CLEAR_20 = screen("ward_20", 300)
+
+
+def unreadable(shown, dy):
+    """`shown` with the number of the row at `dy` painted over."""
+    shown = shown.copy()
+    shown[dy - 135:dy - 105, 150:206] = 0
+    return shown
+
+
+class ListTests(unittest.TestCase):
+    def test_a_number_touching_the_rows_border_is_read(self):
+        rows = [(dy, ward) for dy, ward, _ in wards.list_rows(LIST, DETAILS, {}) if dy > 505]
+        self.assertEqual(rows, ROWS)
+
+
+class ScanTests(ExeFolders):
+    def opened(self, ward):
+        s = scan.Scan(TEMPLATES)
+        s.opened = {"ward": ward, "label": None}
+        return s
+
+    def test_a_number_under_snow_is_read_once_the_flake_is_gone(self):
+        s = self.opened(20)
+        for _ in range(3):
+            self.assertIs(s.scan_ward(SNOW[20]).get("tap"), False)
+        change = s.scan_ward(CLEAR_20)
+        while change.get("tap") is False:  # reads the banner again
+            change = s.scan_ward(CLEAR_20)
+        self.assertEqual(change["tap_at"], wards.BACK_BUTTON)
+        self.assertEqual((s.seen, s.left), ({20}, []))
+
+    def test_a_number_that_stays_covered_leaves_the_ward_as_it_is(self):
+        for ward, shown in SNOW.items():
+            with self.subTest(ward=ward):
+                s = self.opened(ward)
+                for _ in range(wards.MAX_HEADER_WAITS):
+                    self.assertIs(s.scan_ward(shown).get("tap"), False)
+                self.assertEqual(s.scan_ward(shown)["tap_at"], wards.BACK_BUTTON)
+                self.assertEqual(s.left, [f"#{ward} (number not read)"])
+        self.assertEqual(self.saved(), {})
+
+    def test_a_number_that_reads_as_another_row_is_read_again(self):
+        s = self.opened(2)
+        self.assertIs(s.scan_ward(CLEAR_20).get("tap"), False)
+
+    def test_a_screen_that_stays_another_wards_is_left_and_not_opened_again(self):
+        s = self.opened(2)
+        for _ in range(wards.MAX_HEADER_WAITS):
+            s.scan_ward(CLEAR_20)
+        self.assertEqual(s.scan_ward(CLEAR_20)["tap_at"], wards.BACK_BUTTON)
+        self.assertEqual((s.seen, s.left), ({2}, ["#2 (its screen reads as #20)"]))
+        self.assertEqual(self.saved(), {})
+
+    def finish(self, shown):
+        s = scan.Scan(TEMPLATES)
+        s.seen = {22, 1, 15, 10}
+        with self.assertRaises(Finished):
+            s.scan_list(FakeDevice(shown))
+        return [line for line in self.logged if line.startswith("Removed ward")]
+
+    def test_a_row_that_does_not_read_keeps_every_ward(self):
+        self.assertEqual(self.finish(unreadable(LIST, 676)), [])
+        self.assertTrue(any(line.startswith("Some rows of the Incident list could not be read")
+                            for line in self.logged), self.logged)
+
+    def test_a_row_covered_for_a_moment_does_not_keep_gone_wards(self):
+        s = scan.Scan(TEMPLATES)
+        s.seen = {22, 1, 15, 10}
+        dev = FakeDevice(LIST)
+        shots = [unreadable(LIST, 676)]
+        dev.screenshot = lambda: shots.pop() if shots else LIST
+        with self.assertRaises(Finished):
+            s.scan_list(dev)
+        self.assertTrue(s.removed)
+
+    def test_wards_gone_from_a_list_read_whole_are_removed(self):
+        self.assertTrue(self.finish(LIST))
+
+
+class HeaderTests(unittest.TestCase):
+    def test_a_flake_over_a_digit_never_leaves_a_shorter_number(self):
+        for ward in (16, 20):
+            clear = screen(f"ward_{ward}", 300)
+            for x in range(160, 215, 3):  # from the "#" to past the last digit
+                for top in (300, 325, 340):  # reaching the panel's top, or on the number only
+                    with self.subTest(ward=ward, x=x, top=top):
+                        shown = clear.copy()
+                        shown[top:352, x:x + 12] = 255
+                        self.assertIn(wards.header_number(shown), (ward, None))
+
+
+class QueueTests(ExeFolders):
+    def test_a_number_that_stays_covered_stops_the_run(self):
+        w = wards.Wards(TEMPLATES, ["20:1"], "C")
+        left = 0
+        with self.assertRaises(Finished) as done:
+            for _ in range(5 * wards.MAX_HEADER_WAITS):
+                left += w.ward_screen(SNOW[20], 0).get("tap_at") == wards.BACK_BUTTON
+        self.assertEqual((done.exception.reason, left), ("stuck", wards.MAX_WRONG_SCREENS - 1))
+
+    def test_after_an_update_a_ward_it_saw_is_played_over_one_it_did_not(self):
+        w = wards.Wards(TEMPLATES, ["17:1"], "C")
+        w.queue[0]["name"] = "Green Kagune Ward"
+        w.scan = scan.Scan(TEMPLATES)
+        w.scan.seen = {23}
+        names = {17: {"name": "Green Kagune Ward"}, 23: {"name": "Green Kagune Ward"}}
+        with mock.patch.object(wards, "game_info", return_value=names):
+            w._after_update()
+        self.assertEqual(w.queue[0]["ward"], 23)
+
+    def test_a_queued_ward_under_snow_is_waited_for(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            w = wards.Wards(TEMPLATES, ["20:1"], "C")
+            for _ in range(3):
+                self.assertEqual(w.ward_screen(SNOW[20], 0),
+                                 {"tap": False, "label": "wait_for_ward_number", "name": "wait_for_ward_number"})
+            w.ward_screen(CLEAR_20, 0)
+        self.assertEqual((w.wrong_screens, w.header_waits), (0, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -260,7 +260,8 @@ the game to react; when there is nothing to tap it looks again after
   ("One Who Devours: Toka", from the event banners in `data/wards/events`, or
   "Event Ward" for one it has no picture of); once the event ends, the next
   scan finds the ward again. Once it has read the list to the end, it removes
-  the wards the list no longer shows (a scan stopped halfway removes none);
+  the wards the list no longer shows (a scan stopped halfway,
+  or one that could not read a row's number, removes none);
   their pictures are kept, so a ward that comes back is added again by the
   next scan. The log ends with what it found.
 - **Strike**: from another tab it taps **Territory**, then **Strike**. In the
