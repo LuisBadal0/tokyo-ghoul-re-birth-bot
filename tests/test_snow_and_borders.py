@@ -10,13 +10,16 @@ nothing is tapped.
 """
 import contextlib
 import io
+import os
 import unittest
 from unittest import mock
+
+import cv2
 
 from tgbot import scan, wards
 from tgbot.common import Finished
 from tests.test_auto_wards import ExeFolders, FakeDevice
-from tests.test_ward_story_new_font import DETAILS, TEMPLATES, screen
+from tests.test_ward_story_new_font import DETAILS, FIXTURES, TEMPLATES, screen
 
 LIST = screen("incident_list_border", 340)  # at the list's end: #22 and #1 small, #15 and #10 big
 ROWS = [(676, 22), (909, 1), (1143, 15), (1376, 10)]
@@ -35,6 +38,19 @@ class ListTests(unittest.TestCase):
     def test_a_number_touching_the_rows_border_is_read(self):
         rows = [(dy, ward) for dy, ward, _ in wards.list_rows(LIST, DETAILS, {}) if dy > 505]
         self.assertEqual(rows, ROWS)
+
+    def test_every_small_number_touching_the_border_is_read(self):
+        """"#1" to "#30" drawn with the game's font over the real "#1" row, in
+        another weight, size and place than the saved digits."""
+        drawn = cv2.imread(os.path.join(FIXTURES, "font2_small_numbers_drawn.png"), cv2.IMREAD_GRAYSCALE)
+        row = LIST.copy()
+        row[774:795, 175:206] = row[774:795, 160:161]  # the real number wiped
+        for n in range(1, 31):
+            with self.subTest(ward=n):
+                text = drawn[30 * (n - 1):30 * n, :, None] / 255
+                shown = row.copy()
+                shown[769:799, 150:207] = (shown[769:799, 150:207] * (1 - text) + 255 * text).round()
+                self.assertEqual(wards.row_number(shown, 909), n)
 
 
 class ScanTests(ExeFolders):
