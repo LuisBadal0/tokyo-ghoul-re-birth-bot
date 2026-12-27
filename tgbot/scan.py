@@ -15,26 +15,28 @@ For each row of the Incident list it taps Details, and on the ward's screen:
 When the game reshuffles its wards, each shows a banner another ward had:
 the scan follows them. An event's banner (no ward title) makes the ward that
 event's ("One Who Devours: Toka", from data/wards/events, or "Event Ward").
-It waits while a banner is still loading (the game shows a spinner first). It
-leaves a ward alone when its banner cannot be read or never loads, and when it cannot read
-the number (data/wards/digits holds every digit, so that means a header it
-does not recognise; it is never guessed). Such wards are named in the summary. Every change is made only
+It waits while a banner is still loading (the game shows a spinner first), and
+while the number does not read as the opened row's (snow can fall over it). It
+leaves a ward alone when its banner cannot be read or never loads, and when the
+number stays unread (it is never guessed). Such wards are named in the summary. Every change is made only
 when two screenshots in a row agree.
 
 Once the list has been read to its end, the wards it no longer shows are
 removed from the app's list (capture_ward.forget). Their pictures stay, so
 they are still told apart, and a ward that comes back is added again by the
-next scan. A scan that never reached the end of the list removes nothing.
+next scan. A scan that never reached the end of the list removes nothing, and
+neither does one that could not read a row's number: that row may be the ward.
 """
 import time
 
 from . import banner
 from .common import Finished, log
 from .vision import best_match, looks, save_unknown
-from .wards import (BACK_BUTTON, MAX_BANNER_WAITS, TwoReads, changed_to, cut_label, game_info, learn, list_ended,
-                    list_rows, load_pictures, read_header, scroll_to_top)
+from .wards import (BACK_BUTTON, MAX_BANNER_WAITS, MAX_HEADER_WAITS, TwoReads, changed_to, cut_label, game_info, learn,
+                    list_ended, list_rows, load_pictures, number_shown, read_header, scroll_to_top)
 
 DETAILS_X = 795  # the Details buttons' x in the Incident list
+ROW_READS = 3  # screenshots of the same rows before one counts as not readable
 MAX_SCROLLS = 16  # one more than before LIST_END_AFTER, so the scan still reaches as far down
 
 
@@ -49,6 +51,7 @@ class Scan:
         self.opened = None    # the row just tapped: {"ward": number or None, "label": its "#NN" or None}
         self.where = None     # where a known label sits in a row, to cut a new one the same way
         self.reads = TwoReads()
+        self.header_waits = 0   # screenshots of the open ward with its number not read
         self.banner_waits = {}  # {ward: screenshots of its screen with the banner still loading}
         self.updated, self.added, self.left = [], [], []
         self.listed = set()   # every ward recognised in the list, opened or not
@@ -68,11 +71,20 @@ class Scan:
         has been, end the scan."""
         scroll_to_top(dev)
         last, still = None, 0
+        unread = None  # the list with a row whose number did not read
         for _ in range(MAX_SCROLLS):
             screen = dev.screenshot()
             rows = list_rows(screen, self.details_tpl, self.labels)
+            for _ in range(ROW_READS - 1):
+                if not self._unread(rows):
+                    break
+                time.sleep(0.5)  # something may cover the number for a moment
+                screen = dev.screenshot()
+                rows = list_rows(screen, self.details_tpl, self.labels)
             self.listed.update(ward for _, ward, _ in rows if ward is not None)
             self.where = next((where for _, ward, where in rows if ward is not None), self.where)
+            if unread is None and self._unread(rows):
+                unread = screen
             for dy, ward, _ in rows:
                 if ward is not None and ward not in self.seen:
                     self.opened = {"ward": ward, "label": None}
@@ -85,17 +97,23 @@ class Scan:
             shown = [ward for _, ward, _ in rows]
             still = still + 1 if shown == last else 0
             if list_ended(screen, still):
-                self._finish(reached_end=True)  # the end of the list
+                self._finish(reached_end=True, unread=unread)  # the end of the list
             last = shown
             dev.swipe(540, 1200, 540, 900, 1500)  # slow drag, about one row
             time.sleep(1.2)
         self._finish(reached_end=False)
 
-    def _finish(self, reached_end):
+    @staticmethod
+    def _unread(rows):
+        """Whether a row's number shows but does not read."""
+        return any(ward is None and number_shown(dy) for dy, ward, _ in rows)
+
+    def _finish(self, reached_end, unread=None):
         # Wards the list no longer shows are gone from the game. Only after
-        # reading the list to its end: a scan cut short proves nothing.
+        # reading every row of the list to its end: a scan cut short, or a row
+        # that did not read, proves nothing.
         missing = sorted(set(self.info) - self.seen - self.listed)
-        if missing and reached_end:
+        if missing and reached_end and unread is None:
             for n in missing:
                 forget(n)
                 log(f"Removed ward #{n} ({self.info[n].get('name', 'unnamed')}): "
@@ -116,6 +134,11 @@ class Scan:
         if missing and not reached_end:
             log("The end of the Incident list was not reached, so no ward is removed. Not seen: "
                 + ", ".join(f"#{n}" for n in missing) + ".")
+        elif unread is not None:
+            save_unknown(unread)
+            log("Some rows of the Incident list could not be read, so no ward is removed; "
+                "the list is saved in unknown/."
+                + (" Not seen: " + ", ".join(f"#{n}" for n in missing) + "." if missing else ""))
         raise Finished("scan_done")
 
     # ---------- a ward's screen ----------
@@ -124,11 +147,23 @@ class Scan:
         if opened is None:  # open before the scan began, or a stray tap: back to the list
             return self._back()
         number = read_header(screen, self.headers)
+        misread = number is None or (opened["ward"] is not None and number != opened["ward"])
+        if misread and self.header_waits < MAX_HEADER_WAITS:  # something may cover it, such as falling snow
+            self.header_waits += 1
+            label = "scan_wait_for_ward_number"
+            return {"tap": False, "label": label, "name": label}
         if number is None:
-            log("A ward's number could not be read: it has a digit no saved ward shows yet. "
+            row = "A ward" if opened["ward"] is None else f"Ward #{opened['ward']}"
+            log(f"{row}'s number could not be read on its screen. "
                 "It is left as it is; its screen is saved in unknown/.")
             save_unknown(screen)
-            return self._give_up(opened, "a ward whose number has a new digit")
+            return self._give_up(opened, "a ward whose number could not be read" if opened["ward"] is None
+                                 else f"#{opened['ward']} (number not read)")
+        if misread:
+            log(f"Ward #{opened['ward']}'s screen reads as Ward #{number}. It is left as it is.")
+            self.left.append(f"#{opened['ward']} (its screen reads as #{number})")
+            self.seen.add(opened["ward"])
+            return self._back()
         picture = banner.crop(screen)
         if banner.loading(picture):  # the game shows a spinner until the banner arrives
             waits = self.banner_waits[number] = self.banner_waits.get(number, 0) + 1
@@ -202,6 +237,7 @@ class Scan:
 
     def _back(self):
         self.opened = None
+        self.header_waits = 0
         return {"tap_at": BACK_BUTTON, "label": "scan_back_to_list"}
 
     def describe(self, screen, action):
