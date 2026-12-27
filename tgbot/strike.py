@@ -18,7 +18,8 @@ Rematch opens "Recover Souls?", then "Confirm Soul Recovery" (1 Kaku
 Gem for 5 souls). By default the bot stops before Rematch and never opens
 that offer. With buying turned on (--buy-souls) it presses Rematch anyway,
 answers Yes to both, up to --max-refills times, and only when the price
-reads exactly 1 Kaku Gem; any other price gets No and the bot stops.
+reads exactly 1 Kaku Gem; any other price gets No (after a few looks, as the
+popup fades in) and the bot stops.
 
 Those two popups are rules in data/rules.json, ahead of the shared Yes and
 Close rules, so in every mode a soul offer is only accepted from here.
@@ -61,6 +62,16 @@ MAX_WAITS = 60  # screenshots (about a minute) before a popup counts as one the 
 RECOVER_CLOSE, RECOVER_YES = (300, 1270), (780, 1270)
 CONFIRM_NO, CONFIRM_YES = (300, 1208), (780, 1208)
 COST_REGION = [300, 760, 780, 870]  # "It will cost 1 Kaku Gem"
+# The number between "cost" and "Kaku Gem" in the price's pictures. The words
+# around it carry the whole line's score (0.97 with no number at all), so it is
+# compared alone as well: a "1" scores over 0.94, any other digit under 0.7.
+COST_NUMBER = (148, 178)  # x1, x2
+COST_NUMBER_THRESHOLD = 0.85
+# The popup fades in, and its title is known before its price can be read: a
+# price that does not read as 1 Kaku Gem gets No only after this many looks.
+PRICE_LOOKS = 10
+WAIT_FOR_PRICE = {"tap": False, "label": "wait_for_soul_price", "name": "wait_for_soul_price"}
+PRICE_REFUSED = "The price of the souls does not read as 1 Kaku Gem: not buying. Stopping."
 
 
 # The bonus line pictures ("...llies by 1.4"). They match ghoul, human and
@@ -149,9 +160,18 @@ def lit_flames(screen):
 
 def costs_one_gem(screen, template, threshold=0.95):
     """True when the recovery price reads exactly "1 Kaku Gem". `template`
-    is the price's picture, or a list of its looks (one per font)."""
+    is the price's picture, or a list of its looks (one per font and size)."""
     pictures = template if isinstance(template, list) else [template]
-    return find_any(screen, pictures, threshold, COST_REGION) is not None
+    x1, x2 = COST_NUMBER
+    for picture in pictures:
+        found = find(screen, picture, threshold, COST_REGION)
+        if found:
+            height, width = picture.shape[:2]
+            left, top = found[1] - width // 2, found[2] - height // 2
+            number = screen[top:top + height, left + x1:left + x2]
+            if find(number, picture[:, x1:x2], COST_NUMBER_THRESHOLD):
+                return True
+    return False
 
 
 def dimmed(screen):
@@ -195,6 +215,7 @@ class Strike:
         self.rematched = False  # Rematch on the soul panel: an offer now means too few souls
         self.finish = None    # stop once back on the ward screen
         self.waits = 0        # screenshots in a row with a popup over the ward's screen
+        self.price_looks = 0  # looks at an offer whose price does not read as 1 Kaku Gem
         self.bonus_tries = 0
 
     def announce(self):
@@ -229,7 +250,7 @@ class Strike:
                     "The screen is saved in unknown/. Stopping.")
                 raise Finished("stuck")
             return {"tap": False, "label": "wait_for_popup", "name": "wait_for_popup"}
-        self.waits = 0
+        self.waits = self.price_looks = 0
         self.buying = False
         if soul_panel(screen, self.panel_tpl):
             # The game checks the souls: too few, and Rematch opens the offer.
@@ -288,10 +309,15 @@ class Strike:
                 self.finish = self._out_of_souls()
             return {"tap_at": CONFIRM_NO, "label": "confirm_soul_recovery_no"}
         if not costs_one_gem(screen, self.cost_tpl):
-            log("Recovering souls costs more than 1 Kaku Gem now: not buying. Stopping.")
+            self.price_looks += 1
+            if self.price_looks < PRICE_LOOKS:
+                return dict(WAIT_FOR_PRICE)  # still buying: the next look may read it
+            self.price_looks = 0
+            log(PRICE_REFUSED)
             self.finish = Finished("no_souls")
             self.buying = False
             return {"tap_at": CONFIRM_NO, "label": "confirm_soul_recovery_no (price changed)"}
+        self.price_looks = 0
         self.refills += 1
         self.buying = False
         limit = f"/{self.max_refills}" if self.max_refills else ""

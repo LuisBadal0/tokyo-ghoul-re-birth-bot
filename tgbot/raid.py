@@ -24,7 +24,8 @@ import random
 import cv2
 
 from .common import Finished, log
-from .strike import CONFIRM_NO, CONFIRM_YES, RECOVER_CLOSE, RECOVER_YES, costs_one_gem
+from .strike import (CONFIRM_NO, CONFIRM_YES, PRICE_LOOKS, PRICE_REFUSED, RECOVER_CLOSE, RECOVER_YES,
+                     WAIT_FOR_PRICE, costs_one_gem)
 from .vision import looks
 
 # The Raid list: the Details button of each target.
@@ -93,6 +94,7 @@ class Raid:
         self.scrolled = False    # the list was scrolled on this visit
         self.commenced = False   # Commence Raid pressed: an offer now means no souls
         self.buying = False      # Yes on the offer: its Confirm may spend a gem
+        self.price_looks = 0     # looks at an offer whose price does not read as 1 Kaku Gem
         self.select_tries = 0
         self.finish = None       # stop once back on the target's screen
 
@@ -138,6 +140,10 @@ class Raid:
         if self.finish:
             raise self.finish
         self.scrolled = False  # the next visit to the list scrolls again
+        if any(selected(screen, each) for each in DIFFICULTIES):
+            # Not dimmed by a popup (one difficulty always shows as selected):
+            # an offer left open is closed by now.
+            self.buying, self.price_looks = False, 0
         d = self.difficulty
         if not selected(screen, d):
             self.select_tries += 1
@@ -187,9 +193,15 @@ class Raid:
         if not (buying and self._may_buy()):
             return {"tap_at": CONFIRM_NO, "label": "confirm_soul_recovery_no"}
         if not costs_one_gem(screen, self.cost_tpl):
-            log("Recovering souls costs more than 1 Kaku Gem now: not buying. Stopping.")
+            self.price_looks += 1
+            if self.price_looks < PRICE_LOOKS:
+                self.buying = True  # the next look may read it
+                return dict(WAIT_FOR_PRICE)
+            self.price_looks = 0
+            log(PRICE_REFUSED)
             self.finish = Finished("no_raid_souls")
             return {"tap_at": CONFIRM_NO, "label": "confirm_soul_recovery_no (price changed)"}
+        self.price_looks = 0
         self.refills += 1
         limit = f"/{self.max_refills}" if self.max_refills else ""
         log(f"Bought 5 souls for 1 Kaku Gem (refill {self.refills}{limit}).")

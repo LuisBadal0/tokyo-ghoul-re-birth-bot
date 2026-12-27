@@ -10,6 +10,13 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- Raid and Strike buy souls again when **Buy 5 for 1 Kaku Gem** is on. The game
+  now writes the price a little smaller, and the bot took it for another price
+  and stopped. It also waits for the offer to finish fading in before it reads
+  the price. Any price but 1 Kaku Gem still gets No.
+
 ## [1.11.8] - 2026-12-27
 
 ### Fixed
