@@ -34,8 +34,9 @@ CELL_W, CELL_H = 40, 32  # a glyph is compared at this size
 SAME_GLYPH = 0.85
 MARGIN = 0.05
 # The new font's "5" and "6" look alike: a "6" scores up to 0.98 as a "5". A
-# glyph this sure needs less of a lead. With the font's own digits drawn at the
-# sizes the game uses, none was read as another character.
+# glyph this sure needs less of a lead. That is safe while each size the game
+# uses (big, header, small) has all ten digits saved: with the font's own digits
+# drawn at 34 sizes, none was read as another character.
 SURE_GLYPH = 0.95
 SURE_MARGIN = 0.02
 SLACK = 2
