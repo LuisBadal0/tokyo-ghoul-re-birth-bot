@@ -10,6 +10,12 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- "Update wards" and the ward queue find the last wards whose small number in
+  the Incident list went unread, such as #20. Press **Update wards** once more
+  to correct them.
+
 ## [1.11.10] - 2026-12-27
 
 ### Fixed

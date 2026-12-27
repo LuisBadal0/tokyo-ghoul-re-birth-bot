@@ -16,7 +16,7 @@ from unittest import mock
 
 import cv2
 
-from tgbot import scan, wards
+from tgbot import glyphs, scan, wards
 from tgbot.common import Finished
 from tests.test_auto_wards import ExeFolders, FakeDevice
 from tests.test_ward_story_new_font import DETAILS, FIXTURES, TEMPLATES, screen
@@ -38,6 +38,30 @@ class ListTests(unittest.TestCase):
     def test_a_number_touching_the_rows_border_is_read(self):
         rows = [(dy, ward) for dy, ward, _ in wards.list_rows(LIST, DETAILS, {}) if dy > 505]
         self.assertEqual(rows, ROWS)
+
+    def small_rows(self):
+        """The number column of five real rows: #4, #20, #17, #14 and #13."""
+        shown = LIST * 0
+        shown[355:1480, 40:215] = cv2.imread(os.path.join(FIXTURES, "font2_small_ward_numbers.png"))
+        return shown
+
+    def test_faint_and_joined_digits_are_read(self):
+        # The "0" of #20 looked much like a "3"; the "1" and "7" of #17 ran into each other at the border.
+        shown = self.small_rows()
+        self.assertEqual([wards.row_number(shown, y) for y in (505, 738, 971, 1204, 1438)], [4, 20, 17, 14, 13])
+
+    def test_a_broken_last_digit_never_leaves_a_shorter_number(self):
+        shown = self.small_rows()
+        shown[1309:1311, 188:206] = 0  # the "3" of #13 cut in two, each part too low to be a digit
+        self.assertIsNone(wards.row_number(shown, 1438))
+        with mock.patch.object(glyphs, "_covered", return_value=False):
+            self.assertEqual(wards.row_number(shown, 1438), 1)  # what the check is for
+
+    def test_a_number_the_brightness_levels_disagree_on_is_not_read(self):
+        for reads, want in (([20, None, None, None, None], 20), ([None, 26, None, None, None], None),
+                            ([None, 20, 20, 26, None], None), ([None, None, 20, 20, None], 20)):
+            with self.subTest(reads=reads), mock.patch.object(glyphs, "read_number", side_effect=reads):
+                self.assertEqual(wards.row_number(LIST, 676), want)
 
     def test_every_small_number_touching_the_border_is_read(self):
         """"#1" to "#30" drawn with the game's font over the real "#1" row, in

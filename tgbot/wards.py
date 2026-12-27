@@ -160,7 +160,8 @@ HEADER_TEXT = (30, 305, 330, 380)  # where "Ward #NN" is read on a ward's screen
 def header_number(screen):
     """The number in a ward screen's "Ward #NN", as the game's 2.0 draws it, or None."""
     x1, y1, x2, y2 = HEADER_TEXT
-    return glyphs.read_number(screen[y1:y2, x1:x2], digits(), clear=True)
+    area = screen[y1:y2, x1:x2]
+    return glyphs.read_number(area, digits(), clear=glyphs.text_mask(area))
 
 
 def ward_on_screen(screen, headers):
@@ -315,10 +316,10 @@ NUMBER_ABOVE, NUMBER_BELOW, NUMBER_X = 150, 10, (40, 215)
 def row_number(screen, dy):
     """The ward number a 2.0 row shows, or None (not read, or hidden above
     the list's edge: a glyph cut by the edge is left out). The small "#NN"
-    can touch the row's top border, which is taken out first."""
+    can touch the row's top border (glyphs.read_row_number)."""
     x1, x2 = NUMBER_X
     area = screen[max(VIEW_TOP, dy - NUMBER_ABOVE):dy + NUMBER_BELOW, x1:x2]
-    return glyphs.read_number(area, digits(), glyphs.without_borders(glyphs.text_mask(area)))
+    return glyphs.read_row_number(area, digits())
 
 
 def number_shown(dy):
