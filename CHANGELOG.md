@@ -10,6 +10,12 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- Strike finds the wards with an ATK bonus again. The game redrew the Strike
+  list with lighter rows, and the bot stopped with "No ward in Strike has an
+  ATK bonus". It also reads x1.2 in the new font now.
+
 ## [1.11.7] - 2026-12-12
 
 ### Fixed
