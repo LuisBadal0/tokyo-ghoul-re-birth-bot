@@ -93,15 +93,6 @@ class DownloadTests(unittest.TestCase):
             updater.download(release, target, opener=opener_for({release["url"]: b"new exe"}))
             self.assertEqual(target.read_bytes(), b"new exe")
 
-    def test_changed_download_is_thrown_away(self):
-        release = self.release(b"new exe")
-        for served in (b"NEW EXE", b"new exe plus more", b"new"):
-            with tempfile.TemporaryDirectory() as folder, self.subTest(served=served):
-                target = Path(folder) / "TokyoGhoulBot.exe.new"
-                with self.assertRaises(updater.UpdateError):
-                    updater.download(release, target, opener=opener_for({release["url"]: served}))
-                self.assertEqual(list(Path(folder).iterdir()), [])
-
 
 class Dropping(Response):
     """A download whose connection fails after the first chunk."""

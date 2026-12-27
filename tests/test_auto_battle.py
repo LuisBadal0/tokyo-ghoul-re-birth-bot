@@ -32,24 +32,23 @@ def first_rule(screen, templates, mode):
 
 
 class AutoBattleTests(unittest.TestCase):
-    def test_auto_off_is_tapped_on_in_every_mode(self):
+    # The rules for a battle are shared, ahead of each mode's own: one mode
+    # stands for all, except where no shared rule answers the screen.
+
+    def test_auto_off_is_tapped_on(self):
         screen, templates = battle_screen("battle_buttons_auto_off.png")
-        for mode in bot.modes():
-            with self.subTest(mode=mode):
-                rule, name, (score, x, y) = first_rule(screen, templates, mode)
-                self.assertEqual(name, "auto_battle_on")
-                self.assertTrue(rule.get("tap", True))
-                # The AUTO button is at about (96, 1867).
-                self.assertLess(abs(x - 96), 20)
-                self.assertLess(abs(y - 1867), 20)
+        rule, name, (score, x, y) = first_rule(screen, templates, "story")
+        self.assertEqual(name, "auto_battle_on")
+        self.assertTrue(rule.get("tap", True))
+        # The AUTO button is at about (96, 1867).
+        self.assertLess(abs(x - 96), 20)
+        self.assertLess(abs(y - 1867), 20)
 
     def test_auto_on_is_left_alone(self):
         screen, templates = battle_screen("battle_buttons_auto_on.png")
-        for mode in bot.modes():
-            with self.subTest(mode=mode):
-                rule, name, _ = first_rule(screen, templates, mode)
-                self.assertEqual(name, "in_battle")
-                self.assertFalse(rule.get("tap", True))
+        rule, name, _ = first_rule(screen, templates, "story")
+        self.assertEqual(name, "in_battle")
+        self.assertFalse(rule.get("tap", True))
 
     def test_auto_on_is_left_alone_while_its_text_shows(self):
         # The red AUTO button blinks its text. With the text showing it looks

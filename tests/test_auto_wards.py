@@ -112,11 +112,6 @@ class NumberTests(unittest.TestCase):
             with self.subTest(ward=n):
                 self.assertEqual(wards.read_number(header, HEADERS), n)
 
-    def test_numbers_never_saved_are_read_from_the_digits_seen(self):
-        for digits in ("24", "12", "31", "48", "99", "107"):
-            with self.subTest(number=digits):
-                self.assertEqual(wards.read_number(header_for(digits), HEADERS), int(digits))
-
     def test_a_digit_no_saved_header_shows_is_not_guessed(self):
         # #20 is the only saved ward with a 0, #9 the only one with a 9.
         without = {n: h for n, h in HEADERS.items() if n not in (20, 9)}

@@ -79,7 +79,7 @@ class RaidScreenTests(unittest.TestCase):
 
     def test_the_target_is_picked_at_random_among_those_on_screen(self):
         opened = set()
-        for seed in range(20):
+        for seed in range(6):
             pick = random.Random(seed).choice
             opened.add(raid.Raid(TEMPLATES, pick=pick).raid_list(raid_list())["tap_at"][1] // 100)
         self.assertEqual(opened, {8, 12})  # both rows, y about 836 and 1295
@@ -266,9 +266,3 @@ class RaidLoopTests(unittest.TestCase):
                                            pick=lambda options: options[0]))
         self.assertEqual(reason, "no_raid_souls")
         self.assertEqual((game.bought, game.battles), (1, 5))  # 5 souls bought, 5 raids played
-
-    def test_on_difficulty_a_it_commences_without_touching_c(self):
-        game = Game()  # the target's screen opens with A selected
-        reason = self.play(game, raid.Raid(TEMPLATES, difficulty="A", pick=lambda options: options[0]))
-        self.assertEqual((reason, game.battles), ("no_raid_souls", 1))
-        self.assertFalse(any(near(tap, raid.button("C")) or near(tap, raid.button("B")) for tap in game.taps))

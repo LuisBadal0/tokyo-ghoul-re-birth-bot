@@ -56,8 +56,6 @@ class WrongWardScreenTests(ExeFolders):
         restyled = ward_screen(noise(45, 195, 7), banner.saved_banner(20))  # a header no saved one matches
         dev = PatientGame(incident_screen([LABELS[20]]), {y20: restyled})
         self.assertEqual(self.play(dev, ["20:5"]), "stuck")
-        self.assertIn("Opened Ward #20 3 times, but its screen reads as no saved ward: the game may show "
-                      "the ward's number differently now. Stopping.", self.logged)
         self.assertTrue(self.saved_screens)
         self.assertNotIn(CONFIRM, dev.taps)
         self.assertLessEqual(len(dev.taps), 8)

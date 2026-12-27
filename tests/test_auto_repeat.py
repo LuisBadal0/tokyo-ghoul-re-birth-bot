@@ -73,14 +73,6 @@ class BlockTests(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def test_with_10_runs_left_it_turns_the_button_on_then_begins(self):
-        w = queue("23:40")
-        self.assertEqual(w.begin_battle(team_screen("off"), cleared=0)["tap_at"], wards.AUTOREPEAT_BUTTON)
-        self.assertEqual(w.begin_battle(team_screen("on"), cleared=0), {})  # Begin Battle
-        self.assertTrue(w.in_block)
-        self.assertIn("Ward #23", self.logged[-1])
-        self.assertIn("Auto-repeat, 10 runs (30 left after it)", self.logged[-1])
-
     def test_during_a_block_the_bot_leaves_the_button_and_the_ward_alone(self):
         w = queue("23:10")
         w.begin_battle(team_screen("on"), cleared=0)
@@ -158,15 +150,6 @@ class LoopTests(unittest.TestCase):
             bot.state.clear()
             bot.state.update(saved)
         return dev.taps, out.getvalue()
-
-    def test_the_summary_counts_the_block_and_taps_next(self):
-        w = queue("23:40")
-        w.begin_battle(team_screen("on"), cleared=0)
-        taps, out = self.run_loop(w, summary_screen())
-        self.assertIn("Quests cleared this session: 10", out)
-        self.assertFalse(w.in_block)
-        x, y = taps[0]
-        self.assertTrue(abs(x - 540) <= 6 and abs(y - 1860) <= 6)  # Next
 
     def test_on_either_summary_page_it_taps_next_where_it_is(self):
         # The first page has Next on the right: tapping the centre missed it

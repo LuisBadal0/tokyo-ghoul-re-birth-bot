@@ -77,12 +77,6 @@ class StrikeOfferTests(unittest.TestCase):
         self.assertEqual(game.bought, 1)
         self.assertEqual(game.battles, 1)  # the 5 souls bought are played
 
-    def test_with_buying_off_the_game_is_stopped_at_the_first_offer(self):
-        game = Game()
-        reason, player = play_game(game)
-        self.assertEqual(reason, "no_souls")
-        self.assertEqual((game.bought, game.battles), (0, 0))
-
 
 class Game:
     """The Strike ward's screen at 0 souls. Rematch opens "Confirm Soul

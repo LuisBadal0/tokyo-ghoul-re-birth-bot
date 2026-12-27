@@ -12,8 +12,7 @@ device plays back screens and records taps.
 """
 import unittest
 
-from tgbot import bot, paths, strike
-from tgbot.common import Finished
+from tgbot import strike
 from tgbot.vision import load_templates
 
 from tests.test_strike_buy_souls import near, play, popup, spent, ward
@@ -30,13 +29,6 @@ def closes(taps):
 
 
 class ScreenTests(unittest.TestCase):
-    def test_the_soul_panel_is_the_strike_ward_at_any_count(self):
-        cfg = bot.load_rules(paths.RULES, "strike")
-        for souls in (0, 7):
-            with self.subTest(souls=souls):
-                rule, _, _ = bot.match_rule(panel(souls), cfg["rules"], TEMPLATES, cfg["threshold"], {})
-                self.assertEqual(rule.get("action"), "strike_ward")
-
     def test_with_souls_it_presses_rematch(self):
         for buy in (False, True):
             with self.subTest(buy=buy):

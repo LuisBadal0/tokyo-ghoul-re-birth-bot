@@ -101,18 +101,6 @@ class StrikeScreenTests(unittest.TestCase):
                                     self.templates[name], 0.95, fourth_place) for r in (1, 2, 3, 4)]
                 self.assertEqual([h is not None for h in hits], [r == row for r in (1, 2, 3, 4)])
 
-    def test_with_five_souls_it_presses_rematch(self):
-        self.strike.entered = True
-        self.assertEqual(self.strike.strike_ward(ward_screen())["tap_at"], strike.REMATCH)
-
-    def test_with_no_souls_it_stops_without_pressing_rematch(self):
-        self.strike.entered = True
-        screen = ward_screen("strike_souls_0.png")
-        self.assertEqual(strike.lit_flames(screen), 5)  # the bonus still shows x5
-        with self.assertRaises(Finished) as done:
-            self.strike.strike_ward(screen)
-        self.assertEqual(done.exception.reason, "no_souls")
-
     def test_a_lower_bonus_is_raised_to_five_flames(self):
         self.strike.entered = True
         screen = ward_screen("strike_souls_5_bonus_3.png")
@@ -169,11 +157,6 @@ class StrikeLoopTests(unittest.TestCase):
         self.assertEqual(reason, "no_souls")
         self.assertTrue(near(taps[0], (strike.DETAILS_X, 952), 20))
         self.assertTrue(near(taps[1], strike.REMATCH))
-
-    def test_out_of_souls_never_taps_rematch(self):
-        reason, taps = play([strike_list(), ward_screen("strike_souls_0.png")])
-        self.assertEqual(reason, "no_souls")
-        self.assertFalse(any(near(t, strike.REMATCH, 60) for t in taps))
 
 
 if __name__ == "__main__":

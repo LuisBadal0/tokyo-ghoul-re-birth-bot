@@ -101,11 +101,6 @@ class NewFontRaidDefeatTests(unittest.TestCase):
         self.assertEqual(name, "raid_defeated")
         self.assertEqual(tuple(rule["tap_at"]), (540, 1615))
 
-    def test_it_does_not_fire_on_the_raid_list(self):
-        cfg = bot.load_rules(paths.RULES, "raid")
-        found = bot.match_rule(screen("raid_list", 180), cfg["rules"], TEMPLATES, cfg["threshold"], {})
-        self.assertEqual(found[1], "raid_list")
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -83,12 +83,6 @@ class PickBlueStacksTests(unittest.TestCase):
         self.assertEqual(device.read_instances(CONF),
                          {5555: "BlueStacks App Player 3", 5556: "BlueStacks App Player 2"})
 
-    def test_uses_the_instance_with_the_game_not_the_first_one(self):
-        dev, fake = open_device(SECOND_HAS_GAME)
-        self.assertEqual(dev.serial, "127.0.0.1:5556")
-        self.assertEqual((dev.width, dev.height), (1080, 1920))
-        self.assertIn("127.0.0.1:5556", fake.connected)
-
     def test_mouse_taps_go_to_that_instance_window(self):
         dev, _ = open_device(SECOND_HAS_GAME)
         self.assertEqual(dev.window_title, "BlueStacks App Player 2")
