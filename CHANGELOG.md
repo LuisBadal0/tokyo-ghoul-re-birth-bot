@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.11.11] - 2026-12-27
+
 ### Fixed
 
 - "Update wards" and the ward queue find the last wards whose small number in
