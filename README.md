@@ -183,11 +183,11 @@ python bot.py --help                     # every option
 - The ward queue or `--runs` is done.
 - Story: every episode of the chosen book is cleared on the chosen difficulty.
 - Strike: fewer than 5 souls are left for the x5 Soul Bonus (they refill over
-  time) and buying is off or has reached its limit; recovering souls costs
-  more than 1 Kaku Gem; or no Strike ward has an ATK bonus (for example, the
+  time) and buying is off or has reached its limit; recovering souls does
+  not cost exactly 1 Kaku Gem; or no Strike ward has an ATK bonus (for example, the
   event is over).
 - Raid: too few souls are left for the difficulty (one refills an hour) and buying is off or has
-  reached its limit; recovering souls costs more than 1 Kaku Gem; or the Raid
+  reached its limit; recovering souls does not cost exactly 1 Kaku Gem; or the Raid
   list has no target (for example, the Territory Battle is over).
 - Stuck for 10 minutes on screens it does not know. Each unknown screen is
   saved in `unknown/` after 60 seconds, so a rule can be added for it. Time

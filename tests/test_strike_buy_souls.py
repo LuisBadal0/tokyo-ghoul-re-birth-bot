@@ -156,14 +156,16 @@ class BuyingTests(unittest.TestCase):
     def test_no_limit_keeps_buying(self):
         cycle = [ward(0), popup("recover_souls"), popup("confirm_soul_recovery"), popup("soul_recovery_complete")]
         # After three refills, make the fourth offer read another price, so the run ends.
-        screens = cycle * 3 + [ward(0), popup("recover_souls"), confirm_at_another_price(), ward(0)]
+        screens = cycle * 3 + [ward(0), popup("recover_souls"),
+                               *[confirm_at_another_price()] * strike.PRICE_LOOKS, ward(0)]
         reason, taps, player = play(screens, buy=True, max_refills=0)
         self.assertEqual(player.refills, 3)
         self.assertEqual(spent(taps), 3)
         self.assertEqual(reason, "no_souls")
 
     def test_another_price_is_refused_and_stops(self):
-        reason, taps, player = play([ward(0), popup("recover_souls"), confirm_at_another_price(), ward(0)],
+        reason, taps, player = play([ward(0), popup("recover_souls"),
+                                     *[confirm_at_another_price()] * strike.PRICE_LOOKS, ward(0)],
                                     buy=True, max_refills=5)
         self.assertEqual(reason, "no_souls")
         self.assertEqual(player.refills, 0)

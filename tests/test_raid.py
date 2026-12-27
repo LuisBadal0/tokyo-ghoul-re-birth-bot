@@ -178,6 +178,8 @@ class RaidSoulTests(unittest.TestCase):
         from tests.test_strike_buy_souls import confirm_at_another_price
         r = commenced(raid.Raid(TEMPLATES, buy_souls=True))
         r.recover_souls()
+        for _ in range(strike.PRICE_LOOKS - 1):  # the popup may still be fading in
+            self.assertIs(r.confirm_soul_recovery(confirm_at_another_price())["tap"], False)
         self.assertEqual(r.confirm_soul_recovery(confirm_at_another_price())["tap_at"], strike.CONFIRM_NO)
         self.assertEqual(r.refills, 0)
         with self.assertRaises(Finished) as done:
