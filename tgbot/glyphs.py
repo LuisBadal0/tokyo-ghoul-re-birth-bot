@@ -24,6 +24,7 @@ import cv2
 import numpy as np
 
 TEXT_LEVEL = 120        # text is brighter than this, its background darker
+OTHER_LEVELS = (110, 130, 140, 150)  # tried for a list row's number that does not read at TEXT_LEVEL
 MIN_HEIGHT, MAX_HEIGHT = 12, 48
 CELL_W, CELL_H = 40, 32  # a glyph is compared at this size
 # A glyph is the character whose saved glyphs match it best, at SAME_GLYPH or
@@ -49,9 +50,9 @@ SLASH = "/"
 NAMES = {"hash": HASH, "slash": SLASH}  # characters a file name cannot have
 
 
-def text_mask(area):
+def text_mask(area, level=TEXT_LEVEL):
     """White (and yellow) text as 255, the rest as 0."""
-    return ((area[:, :, 1:].min(axis=2) > TEXT_LEVEL) * 255).astype(np.uint8)
+    return ((area[:, :, 1:].min(axis=2) > level) * 255).astype(np.uint8)
 
 
 def normalise(glyph):
@@ -142,22 +143,44 @@ def without_borders(mask):
     return mask
 
 
+HALO = 2  # a glyph's soft edge, in pixels
+
+
 def _covered(mask, number):
     """Whether something bright that is none of the `number`'s own blobs
-    (its "#" and digits) sits among them or where a next digit would be."""
+    (its "#" and digits, with their soft edges) sits among them or where a
+    next digit would be."""
     rest = mask.copy()
-    for x, y, w, h, glyph in number:
-        rest[y:y + h, x:x + w][glyph > 0] = 0
+    for x, y, w, h in (blob[:4] for blob in number):
+        rest[max(0, y - HALO):y + h + HALO, max(0, x - HALO):x + w + HALO] = 0
     top, bottom = min(b[1] for b in number), max(b[1] + b[3] for b in number)
     x, _, w, h = number[-1][:4]
     return bool(rest[top:bottom, number[0][0]:x + w + round(0.8 * h)].any())
 
 
-def read_number(area, library, mask=None, clear=False):
+def read_row_number(area, library):
+    """read_number for a list row, small "#NN" (which can touch the row's top
+    border) or big. A thin digit may look like another one, or two may run
+    into each other along the border, at one brightness and not at the next:
+    a number that does not read at TEXT_LEVEL is the one that at least two
+    OTHER_LEVELS read, when none of them reads another."""
+    clear = without_borders(text_mask(area, min(OTHER_LEVELS)))
+
+    def read(level):
+        return read_number(area, library, without_borders(text_mask(area, level)), clear)
+
+    number = read(TEXT_LEVEL)
+    if number is not None:
+        return number
+    found = [n for n in map(read, OTHER_LEVELS) if n is not None]
+    return found[0] if len(found) >= 2 and len(set(found)) == 1 else None
+
+
+def read_number(area, library, mask=None, clear=None):
     """The number of the "#NN" in `area`, or None when no line there reads
-    as "#" and digits. `mask` is as for glyphs(). With `clear`, a number with
-    anything else bright on it is not read: a snowflake over the "6" of "#16"
-    can leave a clean "#1"."""
+    as "#" and digits. `mask` is as for glyphs(). `clear` is a mask too: a
+    number with anything else bright on it there is not read. A snowflake over
+    the "6" of "#16" can leave a clean "#1"."""
     mask = text_mask(area) if mask is None else mask
     for line in lines(glyphs(area, mask)):
         chars = [classify(blob[4], library) for blob in line]
@@ -165,7 +188,7 @@ def read_number(area, library, mask=None, clear=False):
             continue
         digits = chars[len(chars) - chars[::-1].index(HASH):]  # what follows the last "#"
         if 1 <= len(digits) <= 3 and all(c is not None and c.isdigit() for c in digits) and digits[0] != "0":
-            if clear and _covered(mask, line[-len(digits) - 1:]):
+            if clear is not None and _covered(clear, line[-len(digits) - 1:]):
                 return None
             return int("".join(digits))
     return None
