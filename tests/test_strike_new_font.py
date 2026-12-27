@@ -162,6 +162,20 @@ class TealRowsTests(unittest.TestCase):
                     spot[:] = (spot * (1 - ink) + np.array([20, 235, 225], float) * ink).astype(np.uint8)
                     self.assertEqual([m for m, _ in self.lines(shown)], ["1.3", "1.2"])
 
+    def test_x14_is_read_when_its_letters_sit_a_little_differently(self):
+        """Only the last digit comes from the real x1.4 line: the letters
+        before it are the x1.2 line's, placed a fraction of a pixel off."""
+        for dx in (0, 1):
+            with self.subTest(dx=dx):
+                shown = screen("strike_list_x12_teal", LIST_TOP)
+                row1 = ROW3_LINE - 2 * ROW_STEP
+                four = screen("strike_list_x14", LIST_TOP)[row1 - 17:row1 + 17, 969:991].astype(float)
+                ink = np.clip(four[:, :, 2:] / 210, 0, 1)
+                spot = shown[self.ROW2_LINE - 17:self.ROW2_LINE + 17, 969 + dx:991 + dx]
+                plain = shown[self.ROW2_LINE + ROW_STEP - 17:self.ROW2_LINE + ROW_STEP + 17, 969 + dx:991 + dx]
+                spot[:] = (plain * (1 - ink) + np.array([20, 235, 225], float) * ink).astype(np.uint8)
+                self.assertEqual([m for m, _ in self.lines(shown)], ["1.4", "1.2"])
+
     def test_teal_rows_with_no_bonus_stop(self):
         shown = screen("strike_list_x12_teal", LIST_TOP)
         for line in (self.ROW2_LINE, self.ROW4_LINE):

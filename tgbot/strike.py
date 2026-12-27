@@ -77,6 +77,9 @@ LINE_THRESHOLD = 0.9  # finding a bonus line by its start
 # teal the game has drawn behind the text is dark, so a redrawn row still
 # matches (a line's start scores 0.93 or more, anything else about 0.6).
 RED = 2
+# The whole line against its own picture: low enough for the small differences
+# in how the game places the letters. The last digit alone tells lines apart.
+WHOLE_THRESHOLD = 0.9
 # The last digit alone: its own picture scores 0.85 or more, another under 0.7.
 DIGIT_THRESHOLD = 0.8
 ROW_GAP = 150         # bonus lines are a row (233 px) apart
@@ -100,7 +103,7 @@ def _font_lines(area, pictures, prefix_width):
         if line.shape[0] >= h and line.shape[1] >= w:
             for multiplier, picture in pictures:
                 digit = picture[:, prefix_width - 1:]
-                if (cv2.matchTemplate(line, picture, cv2.TM_CCOEFF_NORMED).max() >= 0.95
+                if (cv2.matchTemplate(line, picture, cv2.TM_CCOEFF_NORMED).max() >= WHOLE_THRESHOLD
                         and cv2.matchTemplate(line[:, prefix_width - 1:], digit,
                                               cv2.TM_CCOEFF_NORMED).max() >= DIGIT_THRESHOLD):
                     read = multiplier
