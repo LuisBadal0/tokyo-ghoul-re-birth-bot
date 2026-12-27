@@ -10,6 +10,8 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+## [1.11.8] - 2026-12-27
+
 ### Fixed
 
 - Strike finds the wards with an ATK bonus again. The game redrew the Strike
