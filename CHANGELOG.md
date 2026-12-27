@@ -10,6 +10,12 @@ that version and date, and starts a new, empty **Unreleased** section above it.
 
 ## [Unreleased]
 
+### Fixed
+
+- The ward queue and "Update wards" read every ward number in the game's new
+  font. A ward with a 6 in its number could go unread in the list, and one with
+  a 5 on the ward's own screen.
+
 ## [1.11.7] - 2026-12-12
 
 ### Fixed
