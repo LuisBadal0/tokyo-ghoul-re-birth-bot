@@ -1,5 +1,8 @@
 """What's new: the CHANGELOG.md section for a version, read and laid out the
 way the app shows it. Offline."""
+import random
+import string
+import textwrap
 import unittest
 
 from tgbot import __version__, release_notes
@@ -70,6 +73,18 @@ class ParseTests(unittest.TestCase):
     def test_paragraphs_stay_apart_from_bullets(self):
         blocks = release_notes.parse("First release.\n\n- Plays the story.\n- Plays wards.")
         self.assertEqual([k for k, _ in blocks], ["paragraph", "bullet", "bullet"])
+
+    def test_wrapped_bullets_read_as_written(self):
+        """Any bullet, wrapped at any width, reads back as the same one line."""
+        rng = random.Random(1)
+        for _ in range(300):
+            words = ["".join(rng.choices(string.ascii_letters + "().,:/#", k=rng.randint(1, 12)))
+                     for _ in range(rng.randint(1, 40))]
+            text = " ".join(words)
+            lines = textwrap.wrap(text, width=rng.randint(20, 100), initial_indent="- ",
+                                  subsequent_indent="  ", break_long_words=False, break_on_hyphens=False)
+            blocks = release_notes.parse("\n".join(lines))
+            self.assertEqual(blocks, [("bullet", [(text, "")])])
 
 
 if __name__ == "__main__":

@@ -55,7 +55,9 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual((args.pause_chance, args.pause_max), (10, 3))
         self.assertEqual((args.break_every, args.break_minutes), ((12, 25), (3, 10)))
         self.assertEqual((args.tap_spread, args.max_hours), (6, 2.0))
-        self.assertIn("stop after 2 h", bot.describe_pace(args))
+        self.assertEqual(bot.describe_pace(args),
+                         "Human-like: 10% of taps wait up to 3 s longer, a 3-10 minute break every 12-25 "
+                         "quests, taps up to 6 px from a button's centre, stop after 2 h.")
 
     def test_a_range_is_one_or_two_numbers_smallest_first(self):
         self.assertEqual(pacing.parse_range("12-25"), (12, 25))
@@ -66,7 +68,6 @@ class SettingsTests(unittest.TestCase):
 
 
 class PacingTests(unittest.TestCase):
-
     def test_breaks_come_as_often_and_last_as_long_as_set(self):
         for seed in range(20):
             p = pacing.Pacing(break_every=(12, 25), break_minutes=(3, 10), rng=random.Random(seed))

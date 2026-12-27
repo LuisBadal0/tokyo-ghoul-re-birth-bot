@@ -29,7 +29,6 @@ def closes(taps):
 
 
 class ScreenTests(unittest.TestCase):
-
     def test_with_souls_it_presses_rematch(self):
         for buy in (False, True):
             with self.subTest(buy=buy):
