@@ -272,11 +272,6 @@ def _details(screen, details_tpl):
     return [(y, i) for y, _, i in sorted(found)]
 
 
-def details_rows(screen, details_tpl):
-    """y centres of the Details buttons inside the list."""
-    return [y for y, _ in _details(screen, details_tpl)]
-
-
 LABEL_W, LABEL_H = 115, 50  # a saved "#NN" label
 # A row is a ward only when its own label matches: on the game's list that
 # scores 0.995 or more, while a ward with no saved label scores up to 0.93
