@@ -34,7 +34,6 @@ REPOSITORY = "LuisBadal0/tokyo-ghoul-re-birth-bot"
 RELEASES_PAGE = f"https://github.com/{REPOSITORY}/releases"
 MANIFEST_URL = f"https://github.com/{REPOSITORY}/releases/latest/download/update.json"
 SIGNATURE_URL = MANIFEST_URL + ".sig"
-EXECUTABLE = "TokyoGhoulBot.exe"
 MAX_MANIFEST = 16 * 1024
 MAX_SIGNATURE = 4096
 MAX_EXE = 400 * 1024 * 1024
